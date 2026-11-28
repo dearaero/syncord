@@ -34,7 +34,7 @@ function silenced(kind:Kind,channelId:string,channel:Channel|undefined,guildId:s
   const spam=channel?.isSpam===true||safe(()=>byName('SpamMessageRequestStore')?.isSpam?.(channelId)===true,false);
   const settings=stores()?.UserGuildSettingsStore as {isChannelMuted?:(guild:string|null,channel:string)=>boolean;isMuted?:(guild:string)=>boolean}|undefined;
   const muted=safe(()=>settings?.isChannelMuted?.(guildId??null,channelId)===true||(!!guildId&&settings?.isMuted?.(guildId)===true),false);
-  return silencedByDiscord(kind,{request,spam,muted});
+  return silencedByDiscord(kind,{request,spam,muted,keywordMuted:options().keywordMuted});
 }
 function place(channel:Channel|undefined):string{
   if(!channel)return '';
@@ -59,8 +59,8 @@ export function startSources(ctx:PluginContext,push:(item:IslandItem)=>void):()=
     const channel=getChannel(channelId);
     const kind=classifyMessage(message,currentUserId(),options(),channel?.type);if(!kind||!canViewChannel(channelId))return;
     if(silenced(kind,channelId,channel,channel?.guild_id??channel?.guildId??message.guild_id))return;
-    const focused=safe(()=>(stores()?.SelectedChannelStore as {getChannelId?:()=>string|undefined}|undefined)?.getChannelId?.(),undefined)===channelId&&document.hasFocus();
-    if(focused)return;
+    // Already looking at this chat (DM or channel), even with Discord in the background: nothing new to tell.
+    if(safe(()=>(stores()?.SelectedChannelStore as {getChannelId?:()=>string|undefined}|undefined)?.getChannelId?.(),undefined)===channelId)return;
     const body=firstLine(message.content??'')||(message.attachments?.length?t('island.attachment'):'');
     // Says why it notified, so a surprising one can be traced (and a too-broad keyword spotted).
     const why=kind==='reply'?t('island.whyReply'):kind==='mention'?t('island.whyMention'):kind==='keyword'?t('island.whyKeyword',{v0:matchedKeyword(message.content??'',options().keywords)??''}):'';

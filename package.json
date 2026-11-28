@@ -1,6 +1,6 @@
 {
   "name": "Syncord",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "Syncord is a modified client for Discord.",
   "main": "dist/main.js",
   "scripts": {

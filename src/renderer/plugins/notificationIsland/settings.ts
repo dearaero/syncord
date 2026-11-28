@@ -8,6 +8,8 @@ export const islandSettings=definePluginSettings({
   ...toggles,
   duration:{type:'number',default:6},
   silent:{type:'boolean',default:false},
+  /** Off: like Discord, a mute also silences keywords. */
+  keywordMuted:{type:'boolean',default:false},
   /** `friends` or `selected`. */
   voiceMode:{type:'string',default:'friends'},
   /** JSON array of user ids followed in `selected` mode. */
@@ -21,16 +23,16 @@ export const islandSettings=definePluginSettings({
   knownSyncord:{type:'string',default:''},
 });
 const handle=()=>islandSettings.bind(ISLAND_ID);
-export type Options={enabled:Record<Kind,boolean>;duration:number;silent:boolean;voiceMode:'friends'|'selected';voiceUsers:string[];keywords:string[];historyMode:'session'|'persistent'};
+export type Options={enabled:Record<Kind,boolean>;duration:number;silent:boolean;keywordMuted:boolean;voiceMode:'friends'|'selected';voiceUsers:string[];keywords:string[];historyMode:'session'|'persistent'};
 export function ids(raw:unknown):string[]{try{const list=JSON.parse(String(raw));return Array.isArray(list)?list.filter((id):id is string=>typeof id==='string'&&/^\d{17,20}$/.test(id)):[];}catch{return [];}}
 export function options():Options{
   const raw=handle().snapshot();
   const enabled=Object.fromEntries(KINDS.map(kind=>[kind,raw[kind]!==false])) as Record<Kind,boolean>;
   const duration=typeof raw.duration==='number'&&Number.isFinite(raw.duration)?Math.max(3,Math.min(30,raw.duration)):6;
   const keywords=String(raw.keywords??'').split(',').map(word=>word.trim().toLowerCase()).filter(Boolean).slice(0,30);
-  return {enabled,duration,silent:raw.silent===true,voiceMode:raw.voiceMode==='selected'?'selected':'friends',voiceUsers:ids(raw.voiceUsers),keywords,historyMode:raw.historyMode==='persistent'?'persistent':'session'};
+  return {enabled,duration,silent:raw.silent===true,keywordMuted:raw.keywordMuted===true,voiceMode:raw.voiceMode==='selected'?'selected':'friends',voiceUsers:ids(raw.voiceUsers),keywords,historyMode:raw.historyMode==='persistent'?'persistent':'session'};
 }
-type Writable=Kind|'duration'|'silent'|'voiceMode'|'voiceUsers'|'keywords'|'historyMode'|'history'|'knownSyncord';
+type Writable=Kind|'duration'|'silent'|'keywordMuted'|'voiceMode'|'voiceUsers'|'keywords'|'historyMode'|'history'|'knownSyncord';
 export function setOption(key:Writable,value:boolean|number|string):void{
   const def=islandSettings.schema[key];if(def.type!==typeof value)return;
   if(key==='duration')handle().set(key,Math.max(3,Math.min(30,Number(value))));

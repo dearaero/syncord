@@ -99,6 +99,9 @@ test('message requests, spam and muted DMs/keywords stay silent like in Discord'
   assert.equal(m.silencedByDiscord('dm',{...f,spam:true}),true);
   assert.equal(m.silencedByDiscord('dm',{...f,muted:true}),true);
   assert.equal(m.silencedByDiscord('keyword',{...f,muted:true}),true);
+  assert.equal(m.silencedByDiscord('keyword',{...f,muted:true,keywordMuted:true}),false,'opt-in: keywords from muted places');
+  assert.equal(m.silencedByDiscord('dm',{...f,muted:true,keywordMuted:true}),true);
+  assert.equal(m.silencedByDiscord('keyword',{...f,spam:true,keywordMuted:true}),true);
   assert.equal(m.silencedByDiscord('mention',{...f,muted:true}),false,'pings still get through a mute');
   assert.equal(m.silencedByDiscord('reply',{...f,muted:true}),false);
 });

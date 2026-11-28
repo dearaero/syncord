@@ -32,9 +32,9 @@ export function classifyMessage(message:Message,me:string,cfg:Pick<Options,'enab
 }
 /**
  * Mirrors Discord's own silence: message requests and spam never notify, and a muted channel/server
- * only lets through what pings you (mentions, pinged replies).
+ * only lets through what pings you (mentions, pinged replies) plus, when `keywordMuted` is on, keywords.
  */
-export const silencedByDiscord=(kind:Kind,f:{request:boolean;spam:boolean;muted:boolean}):boolean=>f.request||f.spam||(f.muted&&(kind==='dm'||kind==='keyword'));
+export const silencedByDiscord=(kind:Kind,f:{request:boolean;spam:boolean;muted:boolean;keywordMuted?:boolean}):boolean=>f.request||f.spam||(f.muted&&(kind==='dm'||(kind==='keyword'&&!f.keywordMuted)));
 /** A voice state change, given the previous snapshot (undefined: unknown). */
 export function voiceChange(previous:VoiceSnapshot|undefined,next:VoiceSnapshot):'voiceJoin'|'voiceLeave'|'stream'|undefined{
   const was=previous?.channelId??null;

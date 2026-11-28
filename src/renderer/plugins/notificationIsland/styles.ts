@@ -38,7 +38,9 @@ export const ISLAND_CSS=`
 #Syncord-notify-island .ni-error:empty{display:none}
 #Syncord-notify-island :focus-visible{outline:2px solid #fff;outline-offset:2px}
 #Syncord-notify-island .ni-list-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-#Syncord-notify-island .ni-rows{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow-y:auto}
+#Syncord-notify-island .ni-rows{display:flex;flex-direction:column;gap:2px;max-height:300px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+#Syncord-notify-island,#Syncord-notify-island *{scrollbar-width:none}
+#Syncord-notify-island ::-webkit-scrollbar,#Syncord-notify-island::-webkit-scrollbar{display:none;width:0;height:0}
 #Syncord-notify-island .ni-entry{position:relative;overflow:hidden;border-radius:12px;flex:none}
 #Syncord-notify-island .ni-row{width:100%;background:transparent;border-radius:12px;padding:6px 6px;text-align:start;transition:transform 280ms cubic-bezier(.2,.75,.25,1),opacity 200ms,background 160ms}
 #Syncord-notify-island .ni-del{position:absolute;inset-block:0;inset-inline-start:0;width:20%;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:0;background:#f23f4333;color:#ffb3b8;white-space:nowrap;overflow:hidden;transform:translateX(-100%);transition:transform 280ms cubic-bezier(.2,.75,.25,1),width 320ms cubic-bezier(.2,.75,.25,1),background 200ms,color 200ms}
@@ -57,7 +59,7 @@ export const ISLAND_CSS=`
 @media(prefers-reduced-motion:reduce){#Syncord-notify-island :is(.ni-row,.ni-del){transition:none!important}}
 #Syncord-notify-island .ni-row .ni-face{width:28px;height:28px;font-size:14px}
 #Syncord-notify-island .ni-empty{color:#ffffff8c;margin:8px 0}
-#Syncord-notify-pill{position:fixed;z-index:2147482999;height:22px;min-width:22px;padding:0 7px;border:0;border-radius:999px;background:#000;color:#fff;font:600 11px/22px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;-webkit-app-region:no-drag;box-shadow:0 2px 8px #0005}
+#Syncord-notify-pill{position:fixed;z-index:99999;height:22px;min-width:22px;padding:0 7px;border:0;border-radius:999px;background:#000;color:#fff;font:600 11px/22px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer;-webkit-app-region:no-drag;box-shadow:0 2px 8px #0005}
 #Syncord-notify-pill[hidden]{display:none}
 #Syncord-notify-pill[data-unread=false]{width:22px;padding:0;display:grid;place-items:center;opacity:.85}#Syncord-notify-pill[data-unread=false]:hover{opacity:1}#Syncord-notify-pill svg{display:block;flex:none;max-width:100%;max-height:100%}#Syncord-notify-pill[data-unread=false]{overflow:hidden}
 #Syncord-notify-island[data-motion=false] button{transition:none!important}
