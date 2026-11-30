@@ -139,20 +139,29 @@ function showFallback(message: string, type: ToastTypeName, position: "top" | "b
       gap: 8px;
       max-width: min(480px, calc(100vw - 32px));
       margin: 0;
-      padding: 10px 16px 10px 12px;
-      border-radius: 8px;
-      background: var(--background-floating);
-      color: var(--text-default);
-      box-shadow: var(--shadow-high);
-      font-family: var(--font-primary);
-      font-size: 16px;
-      font-weight: 400;
-      line-height: 20px;
+      padding: 12px 16px;
+      box-sizing: border-box;
+      /* Discord renamed its surface tokens in the visual refresh; an undefined one left the toast see-through. */
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+      border-radius: 12px;
+      background: var(--background-surface-highest, var(--background-floating, #2b2d31));
+      color: var(--text-strong, var(--text-normal, #f2f3f5));
+      box-shadow: var(--shadow-high, 0 8px 24px rgba(0, 0, 0, 0.4));
+      font-family: var(--font-primary, "gg sans", "Noto Sans", sans-serif);
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 18px;
       pointer-events: none;
       transform: translateX(-50%);
+      animation: Syncord-toast-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
-    #Syncord-toast[data-position="top"] { top: 16px; }
-    #Syncord-toast[data-position="bottom"] { bottom: 16px; }
+    #Syncord-toast[data-leaving] { animation: Syncord-toast-out 0.15s ease-in both; }
+    #Syncord-toast[data-position="top"] { top: calc(var(--custom-app-top-bar-height, 32px) + 12px); --Syncord-toast-from: -8px; }
+    #Syncord-toast[data-position="bottom"] { bottom: 16px; --Syncord-toast-from: 8px; }
+    #Syncord-toast svg { flex: none; }
+    @keyframes Syncord-toast-in { from { opacity: 0; transform: translate(-50%, var(--Syncord-toast-from)) scale(0.96); } }
+    @keyframes Syncord-toast-out { to { opacity: 0; transform: translate(-50%, var(--Syncord-toast-from)) scale(0.96); } }
+    @media (prefers-reduced-motion: reduce) { #Syncord-toast, #Syncord-toast[data-leaving] { animation: none; } }
     #Syncord-toast[data-type="success"] svg { color: var(--status-positive); }
     #Syncord-toast[data-type="failure"] svg { color: var(--text-danger); }
     `,
@@ -165,6 +174,7 @@ function showFallback(message: string, type: ToastTypeName, position: "top" | "b
     host.setAttribute("role", "status");
     document.body.appendChild(host);
   }
+  delete host.dataset.leaving;
   host.dataset.position = position;
   host.dataset.type = type;
   host.replaceChildren();
@@ -178,7 +188,11 @@ function showFallback(message: string, type: ToastTypeName, position: "top" | "b
   const token = String(Date.now());
   host.dataset.token = token;
   window.setTimeout(() => {
-    if (host?.dataset.token === token) host.remove();
+    if (host?.dataset.token !== token) return;
+    host.dataset.leaving = "";
+    window.setTimeout(() => {
+      if (host?.dataset.token === token) host.remove();
+    }, 150);
   }, duration);
 }
 
