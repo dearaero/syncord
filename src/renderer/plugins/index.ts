@@ -41,6 +41,8 @@ import "./popoutChats";
 import "./spotifyControls";
 import "./notificationIsland";
 import "./safeVoiceJoin";
+import "./volumeBooster";
+import "./linkCleaner";
 
 
 
