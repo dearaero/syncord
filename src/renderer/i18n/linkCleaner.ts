@@ -1,23 +1,23 @@
 import type {Catalog,Locale} from './core';
-const keys=['name','description'] as const;
-const messages:Record<Locale,readonly [string,string]>={
-  'en-US':['Link Cleaner','Removes tracking parameters (utm_, fbclid, si…) from links in messages you send or edit.'],
-  tr:['Link Temizleyici','Gönderdiğin veya düzenlediğin mesajlardaki linklerden takip eklerini (utm_, fbclid, si…) siler.'],
-  'es-ES':['Limpiador de enlaces','Quita los parámetros de rastreo (utm_, fbclid, si…) de los enlaces en los mensajes que envías o editas.'],
-  de:['Link-Bereiniger','Entfernt Tracking-Parameter (utm_, fbclid, si…) aus Links in Nachrichten, die du sendest oder bearbeitest.'],
-  ja:['リンククリーナー','送信・編集するメッセージ内のリンクから追跡パラメータ（utm_、fbclid、si…）を削除します。'],
-  fr:['Nettoyeur de liens','Supprime les paramètres de suivi (utm_, fbclid, si…) des liens dans les messages que tu envoies ou modifies.'],
-  'pt-BR':['Limpador de links','Remove parâmetros de rastreamento (utm_, fbclid, si…) dos links nas mensagens que você envia ou edita.'],
-  ru:['Очистка ссылок','Удаляет параметры отслеживания (utm_, fbclid, si…) из ссылок в отправляемых и редактируемых сообщениях.'],
-  it:['Pulitore di link','Rimuove i parametri di tracciamento (utm_, fbclid, si…) dai link nei messaggi che invii o modifichi.'],
-  nl:['Linkopschoner','Verwijdert trackingparameters (utm_, fbclid, si…) uit links in berichten die je verstuurt of bewerkt.'],
-  pl:['Czyściciel linków','Usuwa parametry śledzące (utm_, fbclid, si…) z linków w wysyłanych i edytowanych wiadomościach.'],
-  'zh-CN':['链接清理','从你发送或编辑的消息链接中移除跟踪参数（utm_、fbclid、si…）。'],
-  id:['Pembersih Tautan','Menghapus parameter pelacak (utm_, fbclid, si…) dari tautan di pesan yang kamu kirim atau sunting.'],
-  fa:['پاک‌کننده لینک','پارامترهای ردیابی (utm_، fbclid، si…) را از لینک‌های پیام‌هایی که می‌فرستی یا ویرایش می‌کنی حذف می‌کند.'],
-  cs:['Čistič odkazů','Odstraní sledovací parametry (utm_, fbclid, si…) z odkazů ve zprávách, které posíláš nebo upravuješ.'],
-  vi:['Dọn liên kết','Xóa tham số theo dõi (utm_, fbclid, si…) khỏi liên kết trong tin nhắn bạn gửi hoặc chỉnh sửa.'],
-  ko:['링크 정리','보내거나 수정하는 메시지의 링크에서 추적 매개변수(utm_, fbclid, si…)를 지워요.'],
-  uk:['Очищувач посилань','Видаляє параметри відстеження (utm_, fbclid, si…) з посилань у повідомленнях, які ти надсилаєш або редагуєш.'],
+const keys=['name','description','options','notify','notify_desc','extra','extra_desc','toast'] as const;
+const messages:Record<Locale,readonly [string,string,string,string,string,string,string,string]>={
+  'en-US':['Link Cleaner','Removes tracking parameters (utm_, fbclid, si…) from links in messages you send or edit.','Link Cleaner options','Show a notice','Briefly shows how many links were cleaned after you send.','Extra parameters','Removed from links on every site. Separate names with commas or spaces.','Links cleaned: {count}'],
+  tr:['Link Temizleyici','Gönderdiğin veya düzenlediğin mesajlardaki linklerden takip eklerini (utm_, fbclid, si…) siler.','Link Temizleyici seçenekleri','Bildirim göster','Gönderdikten sonra kaç linkin temizlendiğini kısaca gösterir.','Ek parametreler','Her sitedeki linklerden silinir. Adları virgül veya boşlukla ayır.','Temizlenen link: {count}'],
+  'es-ES':['Limpiador de enlaces','Quita los parámetros de rastreo (utm_, fbclid, si…) de los enlaces en los mensajes que envías o editas.','Opciones del limpiador de enlaces','Mostrar aviso','Muestra brevemente cuántos enlaces se limpiaron al enviar.','Parámetros adicionales','Se quitan de los enlaces en todos los sitios. Separa los nombres con comas o espacios.','Enlaces limpiados: {count}'],
+  de:['Link-Bereiniger','Entfernt Tracking-Parameter (utm_, fbclid, si…) aus Links in Nachrichten, die du sendest oder bearbeitest.','Optionen für Link-Bereiniger','Hinweis anzeigen','Zeigt nach dem Senden kurz an, wie viele Links bereinigt wurden.','Zusätzliche Parameter','Werden auf allen Websites aus Links entfernt. Namen mit Kommas oder Leerzeichen trennen.','Bereinigte Links: {count}'],
+  ja:['リンククリーナー','送信・編集するメッセージ内のリンクから追跡パラメータ（utm_、fbclid、si…）を削除します。','リンククリーナーの設定','通知を表示','送信後、クリーンにしたリンクの数を短く表示します。','追加パラメータ','すべてのサイトのリンクから削除します。名前はカンマか空白で区切ります。','クリーンにしたリンク: {count}'],
+  fr:['Nettoyeur de liens','Supprime les paramètres de suivi (utm_, fbclid, si…) des liens dans les messages que tu envoies ou modifies.','Options du nettoyeur de liens','Afficher un avis','Indique brièvement combien de liens ont été nettoyés après l’envoi.','Paramètres supplémentaires','Retirés des liens sur tous les sites. Sépare les noms par des virgules ou des espaces.','Liens nettoyés : {count}'],
+  'pt-BR':['Limpador de links','Remove parâmetros de rastreamento (utm_, fbclid, si…) dos links nas mensagens que você envia ou edita.','Opções do limpador de links','Mostrar aviso','Mostra rapidamente quantos links foram limpos após o envio.','Parâmetros extras','Removidos dos links em todos os sites. Separe os nomes com vírgulas ou espaços.','Links limpos: {count}'],
+  ru:['Очистка ссылок','Удаляет параметры отслеживания (utm_, fbclid, si…) из ссылок в отправляемых и редактируемых сообщениях.','Параметры очистки ссылок','Показывать уведомление','Кратко показывает, сколько ссылок очищено после отправки.','Дополнительные параметры','Удаляются из ссылок на всех сайтах. Разделяйте названия запятыми или пробелами.','Очищено ссылок: {count}'],
+  it:['Pulitore di link','Rimuove i parametri di tracciamento (utm_, fbclid, si…) dai link nei messaggi che invii o modifichi.','Opzioni del pulitore di link','Mostra un avviso','Mostra brevemente quanti link sono stati puliti dopo l’invio.','Parametri aggiuntivi','Rimossi dai link su tutti i siti. Separa i nomi con virgole o spazi.','Link puliti: {count}'],
+  nl:['Linkopschoner','Verwijdert trackingparameters (utm_, fbclid, si…) uit links in berichten die je verstuurt of bewerkt.','Opties voor linkopschoner','Melding tonen','Toont na verzenden kort hoeveel links zijn opgeschoond.','Extra parameters','Worden op elke site uit links verwijderd. Scheid namen met komma’s of spaties.','Opgeschoonde links: {count}'],
+  pl:['Czyściciel linków','Usuwa parametry śledzące (utm_, fbclid, si…) z linków w wysyłanych i edytowanych wiadomościach.','Opcje czyściciela linków','Pokazuj powiadomienie','Po wysłaniu krótko pokazuje, ile linków wyczyszczono.','Dodatkowe parametry','Usuwane z linków na każdej stronie. Oddziel nazwy przecinkami lub spacjami.','Wyczyszczone linki: {count}'],
+  'zh-CN':['链接清理','从你发送或编辑的消息链接中移除跟踪参数（utm_、fbclid、si…）。','链接清理选项','显示提示','发送后短暂显示清理了多少个链接。','额外参数','会从所有网站的链接中移除。名称用逗号或空格分隔。','已清理链接：{count}'],
+  id:['Pembersih Tautan','Menghapus parameter pelacak (utm_, fbclid, si…) dari tautan di pesan yang kamu kirim atau sunting.','Opsi pembersih tautan','Tampilkan pemberitahuan','Setelah mengirim, menampilkan sebentar berapa tautan yang dibersihkan.','Parameter tambahan','Dihapus dari tautan di semua situs. Pisahkan nama dengan koma atau spasi.','Tautan dibersihkan: {count}'],
+  fa:['پاک‌کننده لینک','پارامترهای ردیابی (utm_، fbclid، si…) را از لینک‌های پیام‌هایی که می‌فرستی یا ویرایش می‌کنی حذف می‌کند.','گزینه‌های پاک‌کننده لینک','نمایش اعلان','پس از ارسال، برای لحظه‌ای نشان می‌دهد چند لینک پاک شد.','پارامترهای اضافی','از لینک‌های همه سایت‌ها حذف می‌شوند. نام‌ها را با کاما یا فاصله جدا کن.','لینک‌های پاک‌شده: {count}'],
+  cs:['Čistič odkazů','Odstraní sledovací parametry (utm_, fbclid, si…) z odkazů ve zprávách, které posíláš nebo upravuješ.','Možnosti čističe odkazů','Zobrazit oznámení','Po odeslání krátce ukáže, kolik odkazů bylo vyčištěno.','Další parametry','Odstraní se z odkazů na všech webech. Názvy odděl čárkami nebo mezerami.','Vyčištěné odkazy: {count}'],
+  vi:['Dọn liên kết','Xóa tham số theo dõi (utm_, fbclid, si…) khỏi liên kết trong tin nhắn bạn gửi hoặc chỉnh sửa.','Tùy chọn dọn liên kết','Hiện thông báo','Sau khi gửi, hiện nhanh số liên kết đã được dọn.','Tham số bổ sung','Bị xóa khỏi liên kết trên mọi trang. Phân tách tên bằng dấu phẩy hoặc khoảng trắng.','Liên kết đã dọn: {count}'],
+  ko:['링크 정리','보내거나 수정하는 메시지의 링크에서 추적 매개변수(utm_, fbclid, si…)를 지워요.','링크 정리 옵션','알림 표시','보낸 뒤 정리한 링크 수를 잠깐 보여줘요.','추가 매개변수','모든 사이트의 링크에서 지워요. 이름은 쉼표나 공백으로 구분하세요.','정리한 링크: {count}'],
+  uk:['Очищувач посилань','Видаляє параметри відстеження (utm_, fbclid, si…) з посилань у повідомленнях, які ти надсилаєш або редагуєш.','Параметри очищувача посилань','Показувати сповіщення','Після надсилання коротко показує, скільки посилань очищено.','Додаткові параметри','Видаляються з посилань на всіх сайтах. Розділяй назви комами або пробілами.','Очищено посилань: {count}'],
 };
 export function linkCleanerCatalog(locale:Locale):Catalog{return Object.fromEntries(keys.map((key,index)=>['linkCleaner.'+key,messages[locale][index]]));}

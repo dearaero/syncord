@@ -19,6 +19,8 @@ import {imageZoomExpandButtonHtml,imageZoomSectionHtml,bindImageZoomPanel,isImag
 import {IMAGE_ZOOM_ID} from "../plugins/imageZoom/settings";
 import {shortcutsExpandButtonHtml,shortcutsSectionHtml,bindShortcutsPanel,isShortcutsExpanded} from "../plugins/shortcutMessages/panel";
 import {SHORTCUTS_ID} from "../plugins/shortcutMessages/settings";
+import {LINK_CLEANER_ID} from "../plugins/linkCleaner/settings";
+import {bindLinkCleanerPanel,isLinkCleanerExpanded,linkCleanerExpandHtml,linkCleanerSectionHtml} from "../plugins/linkCleaner/panel";
 import {smartUploadExpandButtonHtml,smartUploadSectionHtml,bindSmartUploadPanel,isSmartUploadExpanded} from "../plugins/smartUpload/panel";
 import {SMART_ID} from "../plugins/smartUpload/settings";
 import {hiddenItemsExpandButtonHtml,hiddenItemsSectionHtml,bindHiddenItemsPanel,isHiddenItemsExpanded} from "../plugins/hiddenItems/panel";
@@ -31,6 +33,7 @@ import { createLogger } from "../api/logger";
 import { list } from "../api/plugin/manager";
 import {pluginOperationBusy,setPluginEnabled} from '../api/plugin/bulk';
 import {mountPluginBulkActions} from './pluginBulkActions';
+import {PLUGIN_CATEGORIES,inCategory,type PluginCategory} from './pluginCategories';
 import type { PluginPublicInfo } from "../api/plugin/types";
 import { settings } from "../api/settings";
 import { bindRecorderPanel, isRecorderExpanded, recorderExpandButtonHtml, recorderSectionHtml } from "../plugins/screenRecorder/panel";
@@ -85,6 +88,7 @@ let root: HTMLDivElement | undefined;
 let bulkActions:ReturnType<typeof mountPluginBulkActions>|undefined;
 let disposeQuestUi:(()=>void)|undefined;
 let query = "";
+let category: PluginCategory = "all";
 let loggerOpen = false;
 let sessionRestoreOpen = false;
 let hideTypingOpen = false;
@@ -95,6 +99,7 @@ let disposeRelationshipPanel:(()=>void)|undefined;
 let disposeIslandPanel:(()=>void)|undefined;
 let disposeImageZoomPanel:(()=>void)|undefined;
 let disposeShortcutsPanel:(()=>void)|undefined;
+let disposeLinkCleanerPanel:(()=>void)|undefined;
 let disposeSmartUploadPanel:(()=>void)|undefined;
 let settingsControls:SettingsControls|undefined;
 let disposeSpooferPanel:(()=>void)|undefined;
@@ -717,7 +722,7 @@ function rowHtml(plugin: PluginPublicInfo): string {
     plugin.id === "session-restore" ||
     plugin.id === "hide-typing" ||
     plugin.id === "mark-all-as-read" ||
-    plugin.id === SHORTCUTS_ID ||
+    plugin.id === SHORTCUTS_ID || plugin.id === LINK_CLEANER_ID ||
     plugin.id === SCHEDULED_PLUGIN_ID || plugin.id === ACTIVITY_PLUGIN_ID || plugin.id === RECORDER_ID;
   const shell = special ? "div" : "label";
   const details = plugin.id === "platform-spoofer" ? spooferSectionHtml() : plugin.id === "virtual-servers" ? virtualSectionHtml() : plugin.id === "long-messages" ? longSectionHtml() : plugin.id === "custom-game-presence" ? gameSectionHtml() : plugin.id === "syncord-drop" ? dropSectionHtml() : plugin.id === "experiments" ? experimentsSectionHtml() : plugin.id === SPOTIFY_ID ? spotifySectionHtml() : plugin.id === ISLAND_ID ? islandSectionHtml() : plugin.id === RN_ID ? relationshipSectionHtml() : plugin.id === IMAGE_ZOOM_ID ? imageZoomSectionHtml() : plugin.id === SMART_ID ? smartUploadSectionHtml() : plugin.id === HIDDEN_ID ? hiddenItemsSectionHtml() :
@@ -735,6 +740,8 @@ function rowHtml(plugin: PluginPublicInfo): string {
             ? hideTypingOptionsHtml()
           : plugin.id === "mark-all-as-read"
             ? markReadOptionsHtml()
+          : plugin.id === LINK_CLEANER_ID
+            ? linkCleanerSectionHtml()
           : plugin.id === SHORTCUTS_ID
             ? shortcutsSectionHtml()
             : plugin.id === SCHEDULED_PLUGIN_ID
@@ -758,6 +765,8 @@ function rowHtml(plugin: PluginPublicInfo): string {
             ? hideTypingExpandButtonHtml()
           : plugin.id === "mark-all-as-read"
             ? markReadExpandButtonHtml()
+          : plugin.id === LINK_CLEANER_ID
+            ? linkCleanerExpandHtml()
           : plugin.id === SHORTCUTS_ID
             ? shortcutsExpandButtonHtml()
             : plugin.id === SCHEDULED_PLUGIN_ID
@@ -792,6 +801,7 @@ function rowHtml(plugin: PluginPublicInfo): string {
       (plugin.id === "session-restore" && sessionRestoreOpen) ||
       (plugin.id === "mark-all-as-read" && markReadOpen) ||
       (plugin.id === SHORTCUTS_ID && isShortcutsExpanded()) ||
+      (plugin.id === LINK_CLEANER_ID && isLinkCleanerExpanded()) ||
       (plugin.id === SCHEDULED_PLUGIN_ID && isScheduledExpanded()) ||
       (plugin.id === ACTIVITY_PLUGIN_ID && isActivityExpanded())
         ? " is-open"
@@ -857,6 +867,16 @@ function emptyHtml(total: number, q: string): string {
     </div>`;
 }
 
+function categoryChipsHtml(all: PluginPublicInfo[]): string {
+  const chips = PLUGIN_CATEGORIES.map((id) => {
+    const count = all.filter((plugin) => inCategory(plugin.id, id)).length;
+    if (!count) return "";
+    const on = id === category;
+    return `<button type="button" class="dion-cat${on ? " is-active" : ""}" data-dion-cat="${id}" aria-pressed="${on}">${i18nHtml(`pluginCategory.${id}`)}<span>${count}</span></button>`;
+  }).join("");
+  return `<div class="dion-cats" role="group" aria-label="${h("pluginCategory.label")}" data-si18n-aria-label="pluginCategory.label">${chips}</div>`;
+}
+
 function renderList(): void {
   const restoreControlFocus=settingsControls?.captureFocus();
   if (!root) return;
@@ -870,7 +890,8 @@ function renderList(): void {
 
   const q = query.trim();
   const all = list();
-  const shown = q ? all.filter((plugin) => matches(plugin, q)) : all;
+  // A search looks through every category, so the chips step aside while typing.
+  const shown = q ? all.filter((plugin) => matches(plugin, q)) : all.filter((plugin) => inCategory(plugin.id, category));
   const running = all.filter((plugin) => plugin.started).length;
 
   hideTooltip();
@@ -885,9 +906,9 @@ function renderList(): void {
   disposeSpotifyPanel?.();disposeSpotifyPanel=undefined;
   disposeHiddenItemsPanel?.();
   disposeHiddenItemsPanel=undefined;
-  setLocalizedHtml(listEl, shown.length
+  setLocalizedHtml(listEl, (q ? "" : categoryChipsHtml(all)) + (shown.length
     ? `<div class="dion-plugin-surface">${shown.map(rowHtml).join("")}</div>`
-    : emptyHtml(all.length, query.trim()));
+    : emptyHtml(all.length, query.trim())));
   disposeHiddenItemsPanel=bindHiddenItemsPanel(root);
   disposeSpotifyPanel=bindSpotifyPanel(root);
   if(activeTab==='plugins'){disposeSpooferPanel=bindSpooferPanel(root);disposeVirtualPanel=bindVirtualPanel(root,closeSettings);disposeLongPanel=bindLongPanel(root);disposeExperimentsPanel=bindExperimentsPanel(root);disposeGamePanel=bindGamePanel(root);}
@@ -934,6 +955,7 @@ function bindShell(): void {
     disposeIslandPanel?.();disposeIslandPanel=bindIslandPanel(root);
     disposeImageZoomPanel?.();disposeImageZoomPanel=bindImageZoomPanel(root);
     disposeShortcutsPanel?.();disposeShortcutsPanel=bindShortcutsPanel(root);
+    disposeLinkCleanerPanel?.();disposeLinkCleanerPanel=bindLinkCleanerPanel(root);
     disposeSmartUploadPanel?.();disposeSmartUploadPanel=bindSmartUploadPanel(root);
     disposeRecorderPanel?.();
     disposeRecorderPanel = bindRecorderPanel(root);
@@ -973,6 +995,15 @@ function bindShell(): void {
       search.focus();
     }
     renderList();
+  });
+
+  root.querySelector("[data-dion-list]")?.addEventListener("click", (event) => {
+    const chip = (event.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-dion-cat]");
+    const next = chip?.dataset.dionCat as PluginCategory | undefined;
+    if (!next || !PLUGIN_CATEGORIES.includes(next) || next === category) return;
+    category = next;
+    renderList();
+    root?.querySelector<HTMLElement>(`[data-dion-cat="${next}"]`)?.focus();
   });
 
   root.querySelector("[data-dion-list]")?.addEventListener("input", (event) => {
@@ -2359,6 +2390,38 @@ function ensureStyles(): void {
       line-height: 17px;
     }
 
+    #${ROOT_ID} .dion-cats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0 0 12px;
+    }
+
+    #${ROOT_ID} .dion-cat {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 12px;
+      border: 1px solid var(--dion-border);
+      border-radius: 999px;
+      background: transparent;
+      color: var(--dion-muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 560;
+      cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s;
+    }
+
+    #${ROOT_ID} .dion-cat:hover { background: var(--dion-surface-hover); color: var(--dion-text); }
+    #${ROOT_ID} .dion-cat span { font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
+    #${ROOT_ID} .dion-cat.is-active {
+      border-color: color-mix(in srgb, var(--dion-brand) 60%, transparent);
+      background: color-mix(in srgb, var(--dion-brand) 18%, transparent);
+      color: var(--dion-text);
+    }
+
     #${ROOT_ID} .dion-plugin-surface,
     #${ROOT_ID} .dion-settings-group,
     #${ROOT_ID} .dion-inline-panel {
@@ -3327,6 +3390,7 @@ export function closeSettings(): void {
   disposeIslandPanel?.();disposeIslandPanel=undefined;
   disposeImageZoomPanel?.();disposeImageZoomPanel=undefined;
   disposeShortcutsPanel?.();disposeShortcutsPanel=undefined;
+  disposeLinkCleanerPanel?.();disposeLinkCleanerPanel=undefined;
   disposeSmartUploadPanel?.();disposeSmartUploadPanel=undefined;
   root.remove();
   root = undefined;

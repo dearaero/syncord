@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {build} from 'esbuild';
 const out=await build({entryPoints:['src/renderer/plugins/linkCleaner/clean.ts'],bundle:true,format:'esm',platform:'neutral',write:false,logLevel:'silent'});
-const {cleanUrl,cleanContent}=await import('data:text/javascript,'+encodeURIComponent(out.outputFiles[0].text));
+const {cleanUrl,cleanContent,cleanLinks,parseExtra}=await import('data:text/javascript,'+encodeURIComponent(out.outputFiles[0].text));
 
 test('removes tracking params and keeps real ones byte for byte',()=>{
   assert.equal(cleanUrl('https://youtu.be/abc?si=XyZ'),'https://youtu.be/abc');
@@ -23,4 +23,11 @@ test('cleans every link in a message but not inside code',()=>{
   const msg='bak https://youtu.be/a?si=1 ve <https://a.com/?utm_source=x> `https://b.com/?fbclid=1`\n```\nhttps://c.com/?gclid=1\n```';
   assert.equal(cleanContent(msg),'bak https://youtu.be/a ve <https://a.com/> `https://b.com/?fbclid=1`\n```\nhttps://c.com/?gclid=1\n```');
   assert.equal(cleanContent('no links'),'no links');
+});
+test('user extra params apply on every host, and cleaned links are counted',()=>{
+  const extra=parseExtra(' Ref, source  campaign;bad <x> ');
+  assert.deepEqual([...extra],['ref','source']);
+  assert.equal(cleanUrl('https://a.com/?ref=x&id=1',extra),'https://a.com/?id=1');
+  assert.deepEqual(cleanLinks('https://a.com/?source=x https://b.com/?id=1 https://c.com/?utm_medium=y',extra),{content:'https://a.com/ https://b.com/?id=1 https://c.com/',count:2});
+  assert.deepEqual(parseExtra(undefined),new Set());
 });

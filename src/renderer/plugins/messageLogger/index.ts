@@ -1,4 +1,5 @@
 import { getLocale, t as i18nText } from "../../i18n";
+import { createLogger } from "../../api/logger";
 import {RecentMessages} from "./recent";
 import {canViewChannel} from "../../api/discordEvents/access";
 import {acquireGuildCoverage, COVERAGE_STATUS_EVENT, guildCoverageStatus, interceptDiscordEvents} from "../../api/discordEvents";
@@ -9,6 +10,7 @@ import {
   entry,
   liveMessage,
   loadLog,
+  whenLogReady,
   type DiscordMessage,
   type LogEntry,
   holdMessage,
@@ -293,7 +295,7 @@ function restore(store: MessageStore, channelId: string): void {
       markDeleted(cache, row.id);
       continue;
     }
-    const message = liveMessage(row.id) ?? plainMessage(row);
+    const message = liveMessage(row.id) ?? savedMessage(row);
     if (putBack(cache, message)) changed = true;
   }
   if (!changed) return;
@@ -306,6 +308,37 @@ function restore(store: MessageStore, channelId: string): void {
       /* a listener dispatched again */
     }
   });
+}
+
+type RecordMaker = (raw: DiscordMessage) => DiscordMessage;
+let recordMaker: RecordMaker | null | undefined;
+
+/**
+ * Discord's createMessageRecord (server payload -> MessageRecord). After a restart a
+ * deleted message exists only in the log, and the channel cache accepts records only.
+ * Matched by what it does, not its minified export name.
+ */
+function makeRecord(): RecordMaker | undefined {
+  if (recordMaker !== undefined) return recordMaker ?? undefined;
+  const found = window.Syncord?.webpack.find((value) => {
+    if (typeof value !== "function") return false;
+    const code = Function.prototype.toString.call(value);
+    return code.includes("isBlockedForMessage") && code.includes("webhook_id") && code.includes("message_reference") && code.includes("mention_roles");
+  });
+  recordMaker = typeof found === "function" ? found as RecordMaker : null;
+  return recordMaker ?? undefined;
+}
+
+/** A logged message as a store record, or the plain payload when Discord's converter is unavailable. */
+function savedMessage(row: LogEntry): DiscordMessage {
+  const raw = plainMessage(row);
+  try {
+    const made = makeRecord()?.(raw);
+    if (made && isStoreMessage(made)) return made;
+  } catch (error) {
+    createLogger("message-logger").warn("could not rebuild a deleted message", error);
+  }
+  return raw;
 }
 
 function plainMessage(row: LogEntry): DiscordMessage {
@@ -331,6 +364,8 @@ function plainMessage(row: LogEntry): DiscordMessage {
     mentions: [],
     mentionRoles: [],
     mentionChannels: [],
+    mention_roles: [],
+    mention_channels: [],
     reactions: [],
     author: {
       id: row.authorId || "0",
@@ -471,14 +506,65 @@ function putBack(cache: ChannelCache, message: DiscordMessage): boolean {
   return typeof cache.has === "function" && cache.has(message.id);
 }
 
-function paintItem(el: HTMLElement): void {
-  if (!el.id.startsWith("chat-messages-")) return;
+function rowEntry(el: Element): { key: string; logged: LogEntry | undefined } | undefined {
+  if (!el.id.startsWith("chat-messages-")) return undefined;
   const rest = el.id.slice("chat-messages-".length);
   const split = rest.indexOf("-");
-  if (split < 0) return;
-  const channelId = rest.slice(0, split);
-  const messageId = rest.slice(split + 1);
-  const logged = entry(channelId, messageId);
+  if (split < 0) return undefined;
+  return { key: rest, logged: entry(rest.slice(0, split), rest.slice(split + 1)) };
+}
+
+const isHead = (row: Element): boolean => row.querySelector('[id^="message-username-"]') !== null;
+const deletedLabel = (logged: LogEntry | undefined, count: number): string => {
+  const name = logged?.author || i18nText("ui.unknown");
+  if (count > 1) return i18nText("messageLogger.deleted_by_count", {name, count});
+  return i18nText(logged?.edits?.length ? "messageLogger.deleted_by_edited" : "messageLogger.deleted_by", {name});
+};
+
+/**
+ * Folds runs of deleted messages from one author into the first row's note.
+ * A collapsed run that opened a group keeps its avatar row only when the
+ * author's next message follows it, since Discord renders that one without a header.
+ */
+function groupDeleted(list: Element | null | undefined): void {
+  if (!list) return;
+  const rows = [...list.querySelectorAll<HTMLElement>('li[id^="chat-messages-"]')];
+  // Discord's gap before a new author group, read from an untouched head row so it follows compact/cozy and theme spacing.
+  const plain = rows.find((row) => isHead(row) && !row.classList.contains("dion-ml-deleted"));
+  const gap = plain && messageBody(plain) ? getComputedStyle(messageBody(plain) as HTMLElement).marginTop : "";
+  if (gap && gap !== "0px" && (list as HTMLElement).style) (list as HTMLElement).style.setProperty("--dion-ml-group", gap);
+  for (let i = 0; i < rows.length; i++) {
+    const lead = rows[i];
+    if (!lead) continue;
+    lead.classList.remove("dion-ml-merged", "dion-ml-keephead", "dion-ml-gap");
+    if (!lead.classList.contains("dion-ml-deleted")) continue;
+    const first = rowEntry(lead);
+    const author = first?.logged?.authorId;
+    let end = i;
+    while (author) {
+      const next = rows[end + 1];
+      if (!next?.classList.contains("dion-ml-deleted") || isHead(next) || rowEntry(next)?.logged?.authorId !== author) break;
+      end++;
+      next.classList.add("dion-ml-merged");
+      next.classList.remove("dion-ml-keephead");
+      next.classList.toggle("dion-ml-open", lead.classList.contains("dion-ml-open"));
+    }
+    const after = rows[end + 1];
+    const keep = isHead(lead) && !!after && !isHead(after);
+    lead.classList.toggle("dion-ml-keephead", keep);
+    // A note that belongs to neither neighbour sits midway between them: same gap above as the next group has.
+    lead.classList.toggle("dion-ml-gap", !keep && !!after && isHead(after));
+    const title = lead.querySelector(":scope > .dion-ml-note > b");
+    const label = deletedLabel(first?.logged, end - i + 1);
+    if (title && title.textContent !== label) title.textContent = label;
+    i = end;
+  }
+}
+
+function paintItem(el: HTMLElement): void {
+  const found_ = rowEntry(el);
+  if (!found_) return;
+  const logged = found_.logged;
   const deleted = !!logged?.deleted;
   const edited = !!logged?.edits?.length;
   el.classList.toggle("dion-ml-deleted", deleted);
@@ -488,29 +574,34 @@ function paintItem(el: HTMLElement): void {
   if (!deleted && !edited) {
     found?.remove();
     el.querySelector(":scope > .dion-ml-versions")?.remove();
-    el.classList.remove("dion-ml-hidden");
+    el.classList.remove("dion-ml-open");
     return;
   }
-  const key = `${channelId}-${messageId}`;
+  const key = found_.key;
   let note: HTMLElement;
   if (found instanceof HTMLElement) note = found;
   else {
     note = document.createElement("div");
     note.className = "dion-ml-note";
+    note.tabIndex = 0;
+    note.setAttribute("role", "button");
+    note.append(document.createElement("b"), document.createElement("span"));
     el.prepend(note);
   }
-  if (note.dataset.mid !== key) {
-    note.dataset.mid = key;
-    el.classList.remove("dion-ml-hidden");
-    el.querySelector(":scope > .dion-ml-versions")?.classList.remove("dion-ml-hidden");
-  }
-  if (edited && !deleted) el.classList.remove("dion-ml-hidden");
-  const label = deleted
-    ? edited
-      ? i18nText("ui.deleted_edited")
-      : i18nText("ui.deleted")
-    : i18nText("ui.edited_value", {v0: logged?.edits?.length ?? 0});
-  if (note.textContent !== label) note.textContent = label;
+  note.dataset.mid = key;
+  const open = openRows.has(key);
+  el.classList.toggle("dion-ml-open", open);
+  note.setAttribute("aria-expanded", String(open));
+  // A deleted note replaces its message, so it leads the row; an edit note sits under the live message.
+  const body = messageBody(el);
+  if (deleted) { if (el.firstElementChild !== note) el.prepend(note); }
+  else if (body && note.previousElementSibling !== body) body.after(note);
+  const label = deleted ? deletedLabel(logged, 1) : i18nText("ui.edited_value", {v0: logged?.edits?.length ?? 0});
+  const [title, snippet] = note.children;
+  if (title && title.textContent !== label) title.textContent = label;
+  // A collapsed deleted row still hints at what was said; edits show the live message below anyway.
+  const hint = deleted ? (logged?.content ?? "").replace(/\s+/g, " ").slice(0, 140) : "";
+  if (snippet && snippet.textContent !== hint) snippet.textContent = hint;
   paintVersions(el, logged, note);
 }
 
@@ -560,6 +651,7 @@ function cloneVersion(source: HTMLElement, content: string, at: number, current:
     const label = date.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" });
     const slot = time.querySelector("span") ?? time;
     slot.textContent = label;
+    body?.setAttribute("data-ml-time", label);
   }
   copy.removeAttribute("id");
   copy.removeAttribute("data-list-item-id");
@@ -578,21 +670,25 @@ function replaceBody(copy: HTMLElement, content: string, current: string): void 
   }
 }
 
+/** Rows the user expanded; everything else stays collapsed to its one-line note. */
+const openRows = new Set<string>();
+
 function stripPaint(): void {
+  openRows.clear();
   for (const note of document.querySelectorAll(".dion-ml-note, .dion-ml-history, .dion-ml-versions")) note.remove();
-  for (const row of document.querySelectorAll("li.dion-ml-deleted, li.dion-ml-edited, li.dion-ml-hidden")) {
-    row.classList.remove("dion-ml-deleted", "dion-ml-edited", "dion-ml-hidden");
+  for (const row of document.querySelectorAll("li.dion-ml-deleted, li.dion-ml-edited, li.dion-ml-open, li.dion-ml-merged, li.dion-ml-keephead, li.dion-ml-gap")) {
+    row.classList.remove("dion-ml-deleted", "dion-ml-edited", "dion-ml-open", "dion-ml-merged", "dion-ml-keephead", "dion-ml-gap");
   }
+  for (const list of document.querySelectorAll<HTMLElement>('[style*="--dion-ml-group"]')) list.style.removeProperty("--dion-ml-group");
 }
 
 function toggleMessage(note: HTMLElement): void {
   const row = note.parentElement;
-  if (!(row instanceof HTMLElement)) return;
-  if (row.classList.contains("dion-ml-edited")) {
-    row.querySelector(":scope > .dion-ml-versions")?.classList.toggle("dion-ml-hidden");
-    return;
-  }
-  row.classList.toggle("dion-ml-hidden");
+  const key = note.dataset.mid;
+  if (!(row instanceof HTMLElement) || !key) return;
+  if (!openRows.delete(key)) openRows.add(key);
+  paintItem(row);
+  groupDeleted(row.parentElement);
 }
 
 let coverageLease:ReturnType<typeof acquireGuildCoverage>|undefined;
@@ -649,6 +745,18 @@ export const MessageLoggerPlugin = definePlugin({
     bound.set("onlyOpened", !ultimateOn());
     setLogLimit(bound.get("limit"));
     loadLog();
+    // After a restart the first LOAD_MESSAGES usually lands before the log is read
+    // from disk, so the open channel gets its deleted messages back once it is.
+    void whenLogReady().then(() => {
+      const store = messages();
+      const channelId = selectedChannelId();
+      if (instance !== loggerEpoch || !store || !channelId) return;
+      try {
+        restore(store, channelId);
+      } catch (err) {
+        ctx.log.error("restore failed:", err);
+      }
+    });
     ctx.disposable(
       onLogReset(() => {
         clearStuckDeleted();
@@ -674,25 +782,103 @@ export const MessageLoggerPlugin = definePlugin({
     // Coverage is acquired only after the shared event hook is ready.
 
     ctx.css.inject(`
-      li.dion-ml-deleted {
-        background-color: color-mix(in srgb, var(--status-danger, #f23f43) 16%, transparent);
-        border-radius: 4px;
-      }
-      li.dion-ml-edited:not(.dion-ml-deleted) {
-        background-color: color-mix(in srgb, var(--text-link, #00a8fc) 16%, transparent);
-        border-radius: 4px;
-      }
       .dion-ml-note {
-        margin: 0 16px 2px 56px;
-        color: var(--status-danger, #f23f43);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: fit-content;
+        max-width: calc(100% - 88px);
+        min-height: 20px;
+        margin: 2px 16px 2px 72px;
+        padding: 0 8px 0 6px;
+        border-radius: 6px;
+        color: var(--text-muted, #949ba4);
         font-size: 12px;
-        font-weight: 600;
         line-height: 16px;
         cursor: pointer;
         user-select: none;
+        transition: background-color .12s, color .12s;
       }
-      li.dion-ml-edited:not(.dion-ml-deleted) .dion-ml-note {
-        color: var(--text-link, #00a8fc);
+      .dion-ml-note:hover,
+      .dion-ml-note:focus-visible {
+        background-color: var(--background-modifier-hover, rgba(255,255,255,.06));
+        color: var(--text-normal, #dbdee1);
+        outline: none;
+      }
+      .dion-ml-note::before {
+        content: "";
+        flex: none;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--status-danger, #f23f43);
+      }
+      li.dion-ml-edited .dion-ml-note::before {
+        background: var(--text-link, #00a8fc);
+      }
+      .dion-ml-note::after {
+        content: "";
+        flex: none;
+        width: 5px;
+        height: 5px;
+        margin-left: 2px;
+        border: solid currentColor;
+        border-width: 0 1.5px 1.5px 0;
+        transform: rotate(-45deg);
+        opacity: .7;
+        transition: transform .15s;
+      }
+      li.dion-ml-open .dion-ml-note::after {
+        transform: rotate(45deg) translate(-1px, -1px);
+      }
+      .dion-ml-note b {
+        flex: none;
+        font-weight: 600;
+      }
+      .dion-ml-note span {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        opacity: .8;
+      }
+      .dion-ml-note span:empty,
+      li.dion-ml-open .dion-ml-note span {
+        display: none;
+      }
+      /* Collapsed: a deleted row is just its note (keephead leaves the avatar row for the author's next message). */
+      li.dion-ml-deleted:not(.dion-ml-open):not(.dion-ml-keephead) > :not(.dion-ml-note),
+      li.dion-ml-keephead:not(.dion-ml-open) [id^="message-content-"],
+      li.dion-ml-keephead:not(.dion-ml-open) [id^="message-accessories-"],
+      li.dion-ml-merged:not(.dion-ml-open),
+      li.dion-ml-merged > .dion-ml-note {
+        display: none;
+      }
+      /* Discord reserves the avatar's height for a head row; with the text hidden only the name line
+         should take space, and the avatar overflows into the author's next message like a normal group. */
+      li.dion-ml-keephead:not(.dion-ml-open) > :not(.dion-ml-note) {
+        box-sizing: border-box;
+        height: 1.625rem !important;
+        min-height: 0 !important;
+        padding-bottom: 0 !important;
+        overflow: visible !important;
+      }
+      /* Keephead: the group gap moves above the note, so the note hugs the author's name below it. */
+      li.dion-ml-keephead:not(.dion-ml-open) > .dion-ml-note {
+        margin-top: var(--dion-ml-group, 1.0625rem);
+        margin-bottom: 0;
+      }
+      li.dion-ml-keephead:not(.dion-ml-open) > :not(.dion-ml-note) {
+        margin-top: 0 !important;
+      }
+      li.dion-ml-gap:not(.dion-ml-open) > .dion-ml-note {
+        margin-top: var(--dion-ml-group, 1.0625rem);
+      }
+      /* An edit note belongs to the message above it, so it hugs that message. */
+      li.dion-ml-edited > .dion-ml-note {
+        margin-top: 0;
+      }
+      li.dion-ml-deleted.dion-ml-open {
+        box-shadow: inset 2px 0 0 color-mix(in srgb, var(--status-danger, #f23f43) 55%, transparent);
       }
       .dion-ml-versions {
         display: flex;
@@ -700,15 +886,40 @@ export const MessageLoggerPlugin = definePlugin({
         margin: 0;
         padding: 0;
       }
-      .dion-ml-versions.dion-ml-hidden {
+      li:not(.dion-ml-open) > .dion-ml-versions {
         display: none;
+      }
+      /* Old versions keep Discord's own message text but drop the repeated avatar, name and reply bar. */
+      .dion-ml-version {
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding-top: 1px !important;
+        padding-bottom: 1px !important;
+        opacity: .6;
+      }
+      .dion-ml-version > * {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+      }
+      .dion-ml-version h3,
+      .dion-ml-version img[class*="avatar"],
+      .dion-ml-version [id^="message-reply-context-"],
+      .dion-ml-version [class*="repliedMessage"] {
+        display: none !important;
+      }
+      .dion-ml-version [data-ml-time]::after {
+        content: attr(data-ml-time);
+        margin-left: 6px;
+        color: var(--text-muted, #949ba4);
+        font-size: 11px;
+      }
+      .dion-ml-version [id^="message-content-"] {
+        padding-left: 8px;
+        border-left: 2px solid color-mix(in srgb, var(--text-link, #00a8fc) 50%, transparent);
       }
       .dion-ml-version [class*="hoverBar"],
       .dion-ml-version [class*="buttonContainer"] {
         display: none !important;
-      }
-      li.dion-ml-hidden > :not(.dion-ml-note) {
-        display: none;
       }
     `);
 
@@ -719,6 +930,7 @@ export const MessageLoggerPlugin = definePlugin({
       if(instance!==loggerEpoch){dirty.clear();return;}
       for (const item of dirty) paintItem(item);
       dirty.clear();
+      groupDeleted(list);
     };
     const mark = (node: EventTarget | null) => {
       if(instance!==loggerEpoch)return;
@@ -739,14 +951,24 @@ export const MessageLoggerPlugin = definePlugin({
       const note = target.closest(".dion-ml-note");
       if (note instanceof HTMLElement) toggleMessage(note);
     };
+    const onListKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const note = event.target instanceof Element ? event.target.closest(".dion-ml-note") : null;
+      if (!(note instanceof HTMLElement)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleMessage(note);
+    };
 
     const bindList = () => {
       const next = document.querySelector('[data-list-id="chat-messages"]');
       if (!(next instanceof HTMLElement) || next === list) return;
       listObserver?.disconnect();
       list?.removeEventListener("click", onListClick);
+      list?.removeEventListener("keydown", onListKey);
       list = next;
       list.addEventListener("click", onListClick);
+      list.addEventListener("keydown", onListKey);
       listObserver = new MutationObserver((records) => {
         for (const record of records) {
           mark(record.target);
@@ -872,7 +1094,7 @@ export const MessageLoggerPlugin = definePlugin({
                     const message = store.getMessage?.(channel, id);
                     if (!message && cache) {
                       const row = entry(channel, id);
-                      const saved = row ? liveMessage(id) ?? plainMessage(row) : undefined;
+                      const saved = row ? liveMessage(id) ?? savedMessage(row) : undefined;
                       if (saved) putBack(cache, saved);
                     } else if (message) {
                       try {
@@ -990,6 +1212,7 @@ export const MessageLoggerPlugin = definePlugin({
       if (paintFrame) cancelAnimationFrame(paintFrame);
       listObserver?.disconnect();
       list?.removeEventListener("click", onListClick);
+      list?.removeEventListener("keydown", onListKey);
       saveLogNow();
       stripPaint();
     });

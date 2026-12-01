@@ -21,7 +21,7 @@ export * from './src/renderer/api/discordEvents';
  `:args.path==='log'?`
  export const channelIdOf=m=>m.channel_id??m.channelId??'';
  export const deletedInRange=()=>[];export const entry=()=>undefined;export const liveMessage=()=>undefined;
- export const loadLog=()=>{};export const holdMessage=()=>{};export const releaseMessage=()=>{};
+ export const loadLog=()=>{};export const whenLogReady=()=>Promise.resolve();export const holdMessage=()=>{};export const releaseMessage=()=>{};
  export const onLogReset=()=>()=>{};export const undoDelete=()=>false;export const saveLogNow=()=>{};export const setLogLimit=()=>{};
  export const rememberDelete=m=>{const row={id:m.id,content:m.content,channelId:channelIdOf(m),deleted:1};globalThis.deleted.push(row);return row;};
  export const rememberEdit=(m,next)=>globalThis.edits.push({previous:m.content,next});

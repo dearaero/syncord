@@ -18,6 +18,9 @@ import {islandCatalog} from "./notificationIsland";
 import {safeVoiceCatalog} from "./safeVoiceJoin";
 import {volumeBoosterCatalog} from "./volumeBooster";
 import {linkCleanerCatalog} from "./linkCleaner";
+import {quickActionsCatalog} from "./quickActions";
+import {pluginCategoriesCatalog} from "./pluginCategories";
+import {messageLoggerNotesCatalog} from "./messageLoggerNotes";
 import {popoutCatalog} from "./popout";
 import {markReadCatalog} from "./markRead";
 import {shortcutMessagesCatalog} from "./shortcutMessages";
@@ -32,4 +35,4 @@ const cursor: Record<Locale,string> = {
  cs:'Řádek {line}, sloupec {column}', vi:'Dòng {line}, cột {column}', ko:'{line}행, {column}열',
  uk:'Рядок {line}, стовпець {column}',
 };
-export function extraCatalog(locale: Locale): Catalog { return {...pluginBulkCatalog(locale),...performanceCatalog(locale),...perfDiagnosticsCatalog(locale),...fakeDMCatalog(locale),...timeMachineCatalog(locale),...platformSpooferCatalog(locale),...supporterCatalog(locale),...virtualServersCatalog(locale),...serverClonerCatalog(locale),...longMessagesCatalog(locale),...emojiFreedomCatalog(locale),...gameCatalog(locale),...dropCatalog(locale),...experimentsCatalog(locale),...spotifyCatalog(locale),...islandCatalog(locale),...safeVoiceCatalog(locale),...volumeBoosterCatalog(locale),...linkCleanerCatalog(locale),...popoutCatalog(locale),...markReadCatalog(locale),...shortcutMessagesCatalog(locale),...clientThemesCatalog(locale),...pluginNamesCatalog(locale),'notes.cursor':cursor[locale]}; }
+export function extraCatalog(locale: Locale): Catalog { return {...pluginBulkCatalog(locale),...performanceCatalog(locale),...perfDiagnosticsCatalog(locale),...fakeDMCatalog(locale),...timeMachineCatalog(locale),...platformSpooferCatalog(locale),...supporterCatalog(locale),...virtualServersCatalog(locale),...serverClonerCatalog(locale),...longMessagesCatalog(locale),...emojiFreedomCatalog(locale),...gameCatalog(locale),...dropCatalog(locale),...experimentsCatalog(locale),...spotifyCatalog(locale),...islandCatalog(locale),...safeVoiceCatalog(locale),...volumeBoosterCatalog(locale),...linkCleanerCatalog(locale),...quickActionsCatalog(locale),...pluginCategoriesCatalog(locale),...messageLoggerNotesCatalog(locale),...popoutCatalog(locale),...markReadCatalog(locale),...shortcutMessagesCatalog(locale),...clientThemesCatalog(locale),...pluginNamesCatalog(locale),'notes.cursor':cursor[locale]}; }

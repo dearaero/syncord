@@ -95,7 +95,7 @@ export function closeNativeContextMenu():void {
   flux?.dispatch?.({type:'CONTEXT_MENU_CLOSE'});
 }
 /** Reuse a real action's structure/classes when its React export cannot be patched. */
-export function appendNativeMenuAction(menu:Element,id:string,label:string,action:()=>void,icon?:'eye'|'popout'|'clone'):void {
+export function appendNativeMenuAction(menu:Element,id:string,label:string,action:()=>void,icon?:'eye'|'popout'|'clone'|'download'):void {
   if(menu.querySelector('[id="'+id+'"]'))return;
   const sample=[...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(row=>!row.hasAttribute(NATIVE_MENU_ROW)&&!row.hasAttribute('aria-haspopup')&&row.getAttribute('aria-disabled')!=='true');
   if(!sample?.parentElement)return;
@@ -112,6 +112,8 @@ export function appendNativeMenuAction(menu:Element,id:string,label:string,actio
       path.setAttribute('fill','currentColor');path.setAttribute('d','M12 5c-5 0-9 4.5-10 7 1 2.5 5 7 10 7s9-4.5 10-7c-1-2.5-5-7-10-7Zm0 12c-4 0-7.3-3.5-8-5 .7-1.5 4-5 8-5s7.3 3.5 8 5c-.7 1.5-4 5-8 5Zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z');
     }else if(icon==='clone'){
       path.setAttribute('fill','currentColor');path.setAttribute('d','M8 2H4a2 2 0 0 0-2 2v12h2V4h4V2Zm0 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H8Zm0 2h12v12H8V8Z');
+    }else if(icon==='download'){
+      path.setAttribute('fill','currentColor');path.setAttribute('d','M13 3a1 1 0 1 0-2 0v9.59l-3.3-3.3a1 1 0 0 0-1.4 1.42l5 5a1 1 0 0 0 1.4 0l5-5a1 1 0 0 0-1.4-1.42L13 12.6V3ZM4 15a1 1 0 0 1 1 1v3h14v-3a1 1 0 1 1 2 0v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z');
     }else{
       path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');path.setAttribute('d','M14 3h7v7m0-7L11 13M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5');
     }

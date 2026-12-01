@@ -10,7 +10,7 @@ export function assertAccount(id:string):void{if(!validId(id)||accountId()!==id)
 export function assertGuild(id:string):void{const guild=store<GuildStore>('GuildStore')?.getGuild?.(id);if(!validId(id)||!guild||guild.id!==id||guild.unavailable)throw Error("This server is no longer available.");}
 export function availableGuilds():Guild[]{
  const guilds=store<GuildStore>('GuildStore')?.getGuilds?.();if(!guilds||typeof guilds!=='object')throw Error("Discord’s server list is not ready. Try again after it loads.");
- return Object.values(guilds).filter(g=>g&&validId(g.id)&&!g.unavailable).map(g=>({id:g.id,name:(g.name||'Unnamed server').slice(0,200)})).sort((a,b)=>a.name.localeCompare(b.name));
+ return Object.values(guilds).filter(g=>g&&validId(g.id)&&!g.unavailable).map(g=>({id:g.id,name:(g.name||i18nText('ui.unknown_server')).slice(0,200)})).sort((a,b)=>a.name.localeCompare(b.name));
 }
 export function currentGuild():string|undefined{return store<{getGuildId?():string}>('SelectedGuildStore')?.getGuildId?.();}
 export function channelName(id:string):string{const c=store<{getChannel?(id:string):{name?:string}|undefined}>('ChannelStore')?.getChannel?.(id);return c?.name?'#'+c.name:'Channel '+id;}

@@ -1,5 +1,4 @@
 /** Built-in plugins — import this once from renderer boot. */
-import "./hello";
 import "./showBadges";
 import "./hideTyping";
 import "./fakeVoice";
@@ -43,6 +42,8 @@ import "./notificationIsland";
 import "./safeVoiceJoin";
 import "./volumeBooster";
 import "./linkCleaner";
+import "./doubleClickActions";
+import "./emojiDownloader";
 
 
 
