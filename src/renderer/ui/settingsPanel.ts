@@ -21,6 +21,9 @@ import {shortcutsExpandButtonHtml,shortcutsSectionHtml,bindShortcutsPanel,isShor
 import {SHORTCUTS_ID} from "../plugins/shortcutMessages/settings";
 import {LINK_CLEANER_ID} from "../plugins/linkCleaner/settings";
 import {bindLinkCleanerPanel,isLinkCleanerExpanded,linkCleanerExpandHtml,linkCleanerSectionHtml} from "../plugins/linkCleaner/panel";
+import {DYNAMIC_STATUS_ID,dynamicStatusPanel} from "../plugins/dynamicStatus/settings";
+import {AFK_ID,afkPanel} from "../plugins/afkReply/settings";
+import type {SimplePanel} from "./simplePanel";
 import {smartUploadExpandButtonHtml,smartUploadSectionHtml,bindSmartUploadPanel,isSmartUploadExpanded} from "../plugins/smartUpload/panel";
 import {SMART_ID} from "../plugins/smartUpload/settings";
 import {hiddenItemsExpandButtonHtml,hiddenItemsSectionHtml,bindHiddenItemsPanel,isHiddenItemsExpanded} from "../plugins/hiddenItems/panel";
@@ -100,6 +103,9 @@ let disposeIslandPanel:(()=>void)|undefined;
 let disposeImageZoomPanel:(()=>void)|undefined;
 let disposeShortcutsPanel:(()=>void)|undefined;
 let disposeLinkCleanerPanel:(()=>void)|undefined;
+/** Plugins whose options are a few plain fields, rendered by simplePanel. */
+const SIMPLE_PANELS:Record<string,SimplePanel>={[DYNAMIC_STATUS_ID]:dynamicStatusPanel,[AFK_ID]:afkPanel};
+let disposeSimplePanels:(()=>void)[]=[];
 let disposeSmartUploadPanel:(()=>void)|undefined;
 let settingsControls:SettingsControls|undefined;
 let disposeSpooferPanel:(()=>void)|undefined;
@@ -722,7 +728,7 @@ function rowHtml(plugin: PluginPublicInfo): string {
     plugin.id === "session-restore" ||
     plugin.id === "hide-typing" ||
     plugin.id === "mark-all-as-read" ||
-    plugin.id === SHORTCUTS_ID || plugin.id === LINK_CLEANER_ID ||
+    plugin.id === SHORTCUTS_ID || plugin.id === LINK_CLEANER_ID || plugin.id in SIMPLE_PANELS ||
     plugin.id === SCHEDULED_PLUGIN_ID || plugin.id === ACTIVITY_PLUGIN_ID || plugin.id === RECORDER_ID;
   const shell = special ? "div" : "label";
   const details = plugin.id === "platform-spoofer" ? spooferSectionHtml() : plugin.id === "virtual-servers" ? virtualSectionHtml() : plugin.id === "long-messages" ? longSectionHtml() : plugin.id === "custom-game-presence" ? gameSectionHtml() : plugin.id === "syncord-drop" ? dropSectionHtml() : plugin.id === "experiments" ? experimentsSectionHtml() : plugin.id === SPOTIFY_ID ? spotifySectionHtml() : plugin.id === ISLAND_ID ? islandSectionHtml() : plugin.id === RN_ID ? relationshipSectionHtml() : plugin.id === IMAGE_ZOOM_ID ? imageZoomSectionHtml() : plugin.id === SMART_ID ? smartUploadSectionHtml() : plugin.id === HIDDEN_ID ? hiddenItemsSectionHtml() :
@@ -742,6 +748,8 @@ function rowHtml(plugin: PluginPublicInfo): string {
             ? markReadOptionsHtml()
           : plugin.id === LINK_CLEANER_ID
             ? linkCleanerSectionHtml()
+          : SIMPLE_PANELS[plugin.id]
+            ? SIMPLE_PANELS[plugin.id]!.sectionHtml()
           : plugin.id === SHORTCUTS_ID
             ? shortcutsSectionHtml()
             : plugin.id === SCHEDULED_PLUGIN_ID
@@ -767,6 +775,8 @@ function rowHtml(plugin: PluginPublicInfo): string {
             ? markReadExpandButtonHtml()
           : plugin.id === LINK_CLEANER_ID
             ? linkCleanerExpandHtml()
+          : SIMPLE_PANELS[plugin.id]
+            ? SIMPLE_PANELS[plugin.id]!.expandHtml()
           : plugin.id === SHORTCUTS_ID
             ? shortcutsExpandButtonHtml()
             : plugin.id === SCHEDULED_PLUGIN_ID
@@ -802,6 +812,7 @@ function rowHtml(plugin: PluginPublicInfo): string {
       (plugin.id === "mark-all-as-read" && markReadOpen) ||
       (plugin.id === SHORTCUTS_ID && isShortcutsExpanded()) ||
       (plugin.id === LINK_CLEANER_ID && isLinkCleanerExpanded()) ||
+      SIMPLE_PANELS[plugin.id]?.isExpanded() === true ||
       (plugin.id === SCHEDULED_PLUGIN_ID && isScheduledExpanded()) ||
       (plugin.id === ACTIVITY_PLUGIN_ID && isActivityExpanded())
         ? " is-open"
@@ -956,6 +967,7 @@ function bindShell(): void {
     disposeImageZoomPanel?.();disposeImageZoomPanel=bindImageZoomPanel(root);
     disposeShortcutsPanel?.();disposeShortcutsPanel=bindShortcutsPanel(root);
     disposeLinkCleanerPanel?.();disposeLinkCleanerPanel=bindLinkCleanerPanel(root);
+    disposeSimplePanels.forEach(dispose=>dispose());disposeSimplePanels=Object.values(SIMPLE_PANELS).map(panel=>panel.bind(root!));
     disposeSmartUploadPanel?.();disposeSmartUploadPanel=bindSmartUploadPanel(root);
     disposeRecorderPanel?.();
     disposeRecorderPanel = bindRecorderPanel(root);
@@ -2760,6 +2772,18 @@ function ensureStyles(): void {
       padding: 0 9px;
     }
 
+    #${ROOT_ID} .dion-sp-stack { flex-direction: column; align-items: stretch; }
+    #${ROOT_ID} .dion-sp-area {
+      min-height: 76px; resize: vertical; padding: 8px 9px; box-sizing: border-box;
+      border: 1px solid var(--dion-border); border-radius: 9px; outline: 0;
+      background: color-mix(in srgb, var(--dion-bg) 80%, black 5%); color: var(--dion-text);
+      font: 12px/1.45 var(--font-code, ui-monospace, monospace);
+    }
+    #${ROOT_ID} .dion-sp-area:focus {
+      border-color: color-mix(in srgb, var(--dion-brand) 64%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--dion-brand) 12%, transparent);
+    }
+
     #${ROOT_ID} .dion-limit-controls {
       display: flex;
       align-items: center;
@@ -3391,6 +3415,7 @@ export function closeSettings(): void {
   disposeImageZoomPanel?.();disposeImageZoomPanel=undefined;
   disposeShortcutsPanel?.();disposeShortcutsPanel=undefined;
   disposeLinkCleanerPanel?.();disposeLinkCleanerPanel=undefined;
+  disposeSimplePanels.forEach(dispose=>dispose());disposeSimplePanels=[];
   disposeSmartUploadPanel?.();disposeSmartUploadPanel=undefined;
   root.remove();
   root = undefined;

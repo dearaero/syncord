@@ -44,6 +44,9 @@ import "./volumeBooster";
 import "./linkCleaner";
 import "./doubleClickActions";
 import "./emojiDownloader";
+import "./bulkSend";
+import "./dynamicStatus";
+import "./afkReply";
 
 
 

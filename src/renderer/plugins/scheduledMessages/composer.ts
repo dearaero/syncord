@@ -34,11 +34,11 @@ const BUTTON_ID = "Syncord-schedule-button";
 const STYLE_ID = "Syncord-schedule-button-css";
 const NAV_ID = "Syncord-schedule";
 
-const BAR = '[class*="channelBottomBarArea"]';
+export const BAR = '[class*="channelBottomBarArea"]';
 /** The send control is the one element in the bar that is always identifiable. */
 const SEND_ICON = '[class*="sendIcon"]';
 
-type Chrome = {
+export type Chrome = {
   buttonClass: string;
   wrapperClass: string;
   iconClass: string;
@@ -51,7 +51,7 @@ type Chrome = {
  * that decide the look sit on the button and the icon holder, not the container,
  * so the real button element is located rather than assumed.
  */
-function readChrome(bar: Element): Chrome {
+export function readChrome(bar: Element): Chrome {
   const container =
     bar.querySelector('[class*="stickerButton"]')?.closest(
       '[class*="buttonContainer"]',
@@ -153,7 +153,7 @@ function buildButton(chrome: Chrome, onOpen: (event: Event) => void): HTMLDivEle
  * that holds it. Every step is guarded, so a layout change costs the button and
  * never the plugin.
  */
-function placeButton(button: HTMLElement, bar: Element): void {
+export function placeButton(button: HTMLElement, bar: Element): void {
   const icon = bar.querySelector(SEND_ICON);
   const anchor = icon?.closest('[class*="container"]') ?? icon?.parentElement ?? null;
   try {
