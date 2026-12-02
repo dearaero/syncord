@@ -47,6 +47,8 @@ export type PluginContext = {
   ecosystemSelf?: {profile:(account:string)=>Promise<import("../../../shared/ecosystem").EcoProfile>;lookup:(ids:string[])=>Promise<import("../../../shared/ecosystem").EcoLookup>};
   ecosystemBadges?: {art?:import("../ecosystem/art").BadgeImageResolver;lookup:(ids:string[])=>Promise<import("../../../shared/ecosystem").EcoLookup>};
   recording: import("../../../shared/recording").RecordingBridge;
+  /** Available only to the built-in Message Translator with `native: ["translator-model"]`. */
+  translator: import("../../../shared/translator").TranslatorBridge;
   /** Available only to the built-in Time Machine with `native: ["chat-snapshot"]`. */
   snapshot: import("../../../shared/snapshot").SnapshotBridge;
   /**

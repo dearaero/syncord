@@ -119,7 +119,7 @@ export const ShowBadgesPlugin = definePlugin({
     observer.observe(document.body,{childList:true,subtree:true});
     const onScroll=(event:Event):void=>{
       if(event.target instanceof Element&&isPopoutContext(event.target))return;
-      schedule();
+      deferred.settle();
     };
     document.addEventListener('scroll',onScroll,true);
     window.addEventListener('resize',schedule);

@@ -272,6 +272,8 @@ export type SyncordNativeApi = {
   statistics?: import("./statistics").StatisticsBridge;
   /** Screen Recorder: fixed local library, explicit source picker, no raw paths. */
   recording?: import("./recording").RecordingBridge;
+  /** Message Translator: one pinned model from Syncord's host; files by index, never by path. */
+  translator?: import("./translator").TranslatorBridge;
   /**
    * Captcha solving: a fixed third-party host, a key held in the OS keychain,
    * and no way to name a URL, a header or a timeout.

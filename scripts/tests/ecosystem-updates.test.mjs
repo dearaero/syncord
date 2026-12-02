@@ -23,6 +23,12 @@ test('update feed serves only validated release paths from the private bucket',{
    for(const path of ['/v1/update/nightly','/v1/update/stable/extra','/v1/update/releases/1.2.3/secret.txt','/v1/update/releases/v1.2.3/'+name,'/v1/update/releases/..%2F/'+name,'/v1/update/releases/1.2.3/..%2Fsecret.txt','/v1/update/releases/1.2.3/syncord-%2e%2e.tar.gz','/v1/update/channels/stable.json'])assert.equal((await get(path)).status,404,path);
    assert.equal((await get('/v1/update/releases/9.9.9/'+name)).status,404);
   });
+  await t.test('translator model parts are served only under their pinned names',async()=>{
+   const bytes=Buffer.from('model-part');await bucket.put('translator/m2m100-418m-q8-1/f5p0.bin',bytes);
+   const ok=await get('/v1/translator/m2m100-418m-q8-1/f5p0.bin');assert.equal(ok.status,200);assert.deepEqual(Buffer.from(await ok.arrayBuffer()),bytes);assert.equal(ok.headers.get('x-content-type-options'),'nosniff');
+   for(const path of ['/v1/translator/m2m100-418m-q8-1/f5p9.bin','/v1/translator/other/f5p0.bin','/v1/translator/m2m100-418m-q8-1/secret.txt','/v1/translator/m2m100-418m-q8-1/..%2Fsecret.txt','/v1/translator/m2m100-418m-q8-1/f5p0.bin/x'])assert.equal((await get(path)).status,404,path);
+   assert.equal((await get('/v1/translator/m2m100-418m-q8-1/f5p0.bin',{method:'POST'})).status,405);
+  });
   await t.test('only GET and HEAD are accepted, and no credentials or cookies are involved',async()=>{
    for(const method of ['POST','PUT','DELETE'])assert.equal((await get('/v1/update/stable',{method})).status,405);
    assert.equal((await get('/v1/update/stable')).headers.get('set-cookie'),null);

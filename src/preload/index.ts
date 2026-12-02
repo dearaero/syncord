@@ -2,6 +2,7 @@ import {createDropBridge} from './drop';
 import {POPOUT_ARGUMENT,POPOUT_BASE_URL,POPOUT_IPC,type PopoutBridge,type ChatEvent} from "../shared/popoutChats";
 import {bootstrapPopoutChats} from "./popoutChats";
 import {supporterBridge} from "./supporter";
+import { TRANSLATOR_IPC, type TranslatorBridge, type TranslatorStatus } from "../shared/translator";
 import {ECO_IPC,type EcosystemBridge} from "../shared/ecosystem";
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import {rendererMemory} from "./statistics";
@@ -211,6 +212,14 @@ function bootstrapTrustedPage(): void {
     reveal: id => ipcRenderer.invoke(RECORDING_IPC.REVEAL, id),
   };
 
+  // Only the fixed calls; the file index and offset are re-validated in main.
+  const translator: TranslatorBridge = {
+    status: () => ipcRenderer.invoke(TRANSLATOR_IPC.STATUS) as Promise<TranslatorStatus>,
+    download: () => ipcRenderer.invoke(TRANSLATOR_IPC.DOWNLOAD) as Promise<TranslatorStatus>,
+    read: (file, offset) => ipcRenderer.invoke(TRANSLATOR_IPC.READ, Number(file), Number(offset)) as Promise<ArrayBuffer>,
+    remove: () => ipcRenderer.invoke(TRANSLATOR_IPC.REMOVE) as Promise<TranslatorStatus>,
+  };
+
   /**
    * Captcha solving.
    *
@@ -247,6 +256,7 @@ function bootstrapTrustedPage(): void {
       storage: () => ipcRenderer.invoke(IPC.STATISTICS_STORAGE),
     },
     recording,
+    translator,
     captcha,
     ping: () => ipcRenderer.invoke(IPC.PING) as Promise<"pong">,
     getVersion: () =>

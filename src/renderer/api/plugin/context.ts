@@ -145,12 +145,19 @@ export function createPluginContext(def: PluginDefinition): PluginContext {
     if(identity!=="syncord-drop"||!permissions.native?.includes("syncord-drop"))throw Error("drop.denied");
     const bridge=window.SyncordNative?.drop;if(!bridge||bridge.availability!==1||typeof bridge.inbox!=="function")throw Error("drop.restart");return bridge;
   };
+  const translatorBridge=():import("../../../shared/translator").TranslatorBridge=>{
+    if(identity!=="message-translator"||!permissions.native?.includes("translator-model"))throw new Error("Translator capability denied.");
+    const bridge=window.SyncordNative?.translator;
+    if(!bridge)throw new Error("Message Translator needs the updated Syncord preload. Restart Discord after updating.");
+    return bridge;
+  };
   const snapshotBridge=():import("../../../shared/snapshot").SnapshotBridge=>{
     if(identity!=="time-machine"||!permissions.native?.includes("chat-snapshot"))throw Error("Snapshot capability denied");
     const bridge=window.SyncordNative?.snapshot;if(!bridge)throw Error("Restart Discord to load Time Machine snapshots");return bridge;
   };
   const ctx: PluginContext = {
     snapshot:{copy:rect=>snapshotBridge().copy(rect)},
+    translator:{status:()=>translatorBridge().status(),download:()=>translatorBridge().download(),read:(file,offset)=>translatorBridge().read(file,offset),remove:()=>translatorBridge().remove()},
     drop:{availability:1,inbox:(account,available)=>dropBridge().inbox(account,available),connect:async account=>{await settings.flush();return dropBridge().connect(account);},pick:s=>dropBridge().pick(s),invite:(s,r)=>dropBridge().invite(s,r),view:(s,id)=>dropBridge().view(s,id),action:(s,id,a,sdp)=>dropBridge().action(s,id,a,sdp),save:(s,id)=>dropBridge().save(s,id),read:s=>dropBridge().read(s),write:(s,b)=>dropBridge().write(s,b),hash:s=>dropBridge().hash(s),finish:(s,h)=>dropBridge().finish(s,h),reveal:s=>dropBridge().reveal(s),stop:s=>dropBridge().stop(s),subscribe:fn=>dropBridge().subscribe(fn)},
     popoutChats:{connect:account=>popoutBridge().connect(account),open:(session,id,bounds)=>popoutBridge().open(session,id,bounds),stop:session=>popoutBridge().stop(session),publish:(session,id,state)=>popoutBridge().publish(session,id,state),subscribe:listener=>popoutBridge().subscribe(listener)},
     ecosystemSelf:{profile:async account=>{

@@ -64,6 +64,12 @@ export const NATIVE_CAPABILITIES = [
    * third-party credential, not an obstacle to route around.
    */
   "captcha-solve",
+  /**
+   * Message Translator: download one pinned translation model from Syncord's
+   * own host and read its verified files. No URL, path or host crosses the
+   * bridge; the context gates it to the `message-translator` identity.
+   */
+  "translator-model",
   "app-version",
   "clipboard-write",
   "open-external",

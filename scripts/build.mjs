@@ -6,6 +6,7 @@ import { readReleaseConfiguration } from "./lib/release-config.mjs";
 import { spawn } from "node:child_process";
 
 import { resizePng } from "./lib/resizePng.mjs";
+import { workerPlugin } from "./lib/workerBundle.mjs";
 
 const shared = {
   bundle: true,
@@ -226,7 +227,7 @@ const builds = [
     // No `define` for secrets. The renderer bundle must not contain any
     // credential: it is copied into the Discord install, where every plugin
     // running in the page can read it.
-    plugins: sync ? [pngPlugin, moduleMapPlugin, syncPlugin] : [pngPlugin, moduleMapPlugin],
+    plugins: sync ? [pngPlugin, workerPlugin, moduleMapPlugin, syncPlugin] : [pngPlugin, workerPlugin, moduleMapPlugin],
   },
 ];
 

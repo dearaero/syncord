@@ -262,7 +262,7 @@ type FetchResult =
  * can be pointed, and the redirect target is re-checked against the same rules
  * on every hop.
  */
-function httpsGet(url: string, options: FetchOptions, redirectsLeft: number): Promise<FetchResult> {
+export function httpsGet(url: string, options: FetchOptions, redirectsLeft: number): Promise<FetchResult> {
   return new Promise((resolve) => {
     let settled = false;
     const finish = (result: FetchResult): void => {
@@ -672,7 +672,7 @@ export async function stageUpdate(): Promise<UpdateStatus> {
 }
 
 /** Streaming SHA-256, so a large bundle is never held in memory. */
-function sha256File(file: string): Promise<string> {
+export function sha256File(file: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash("sha256");
     const stream = fs.createReadStream(file);

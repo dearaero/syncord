@@ -68,10 +68,11 @@ export const PlatformIndicatorsPlugin=definePlugin({
       if(usernameMutationRelevant(mutations))schedule();
     });
     const structural=():void=>schedule();
+    const scrolled=():void=>{if(!stopped&&!suspended){rescan=true;deferred.settle();}};
     ctx.disposable(onLocaleChange(structural));
     ctx.disposable(()=>{
       stopped=true;observer.disconnect();deferred.dispose();window.clearInterval(retry);window.clearTimeout(retryEnd);
-      document.removeEventListener('scroll',structural,true);window.removeEventListener('resize',structural);window.removeEventListener(PLATFORM_SETTINGS_EVENT,structural);
+      document.removeEventListener('scroll',scrolled,true);window.removeEventListener('resize',structural);window.removeEventListener(PLATFORM_SETTINGS_EVENT,structural);
       changed.clear();renderer.clear();cachedStore=undefined;unbind();
     });
     if(!bind()){
@@ -79,6 +80,6 @@ export const PlatformIndicatorsPlugin=definePlugin({
       retryEnd=window.setTimeout(()=>{window.clearInterval(retry);retry=retryEnd=0;},30_000);
     }
     observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['id','href','data-user-id','data-list-item-id']});
-    document.addEventListener('scroll',structural,true);window.addEventListener('resize',structural);window.addEventListener(PLATFORM_SETTINGS_EVENT,structural);schedule();
+    document.addEventListener('scroll',scrolled,true);window.addEventListener('resize',structural);window.addEventListener(PLATFORM_SETTINGS_EVENT,structural);schedule();
   },
 });

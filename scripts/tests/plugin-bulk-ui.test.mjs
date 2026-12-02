@@ -1,3 +1,4 @@
+import {workerPlugin} from '../lib/workerBundle.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
@@ -9,7 +10,7 @@ const root=process.cwd(),electron=['Electron.app/Contents/MacOS/Electron','elect
 test('all built-ins disabled: registration/startAll install no active timers, observers, global DOM listeners, frames or network work',{skip:!electron,timeout:20000},async()=>{
  const dir=mkdtempSync(tmpdir()+'/syncord-disabled-plugins-');
  try{
-  await build({stdin:{resolveDir:root,contents:`import './src/renderer/plugins';import {list,startAll} from './src/renderer/api/plugin/manager';import {settings} from './src/renderer/api/settings';window.ready=(async()=>{await settings.init();for(const p of list())settings.set('plugins.'+p.id+'.enabled',false);await settings.flush();await startAll();return list().map(p=>({id:p.id,enabled:p.enabled,started:p.started}));})();`},bundle:true,platform:'browser',format:'iife',outfile:dir+'/fixture.js',loader:{'.png':'dataurl'},define:{__SYNCORD_VERSION__:'"0.4.5"'},logLevel:'silent'});
+  await build({stdin:{resolveDir:root,contents:`import './src/renderer/plugins';import {list,startAll} from './src/renderer/api/plugin/manager';import {settings} from './src/renderer/api/settings';window.ready=(async()=>{await settings.init();for(const p of list())settings.set('plugins.'+p.id+'.enabled',false);await settings.flush();await startAll();return list().map(p=>({id:p.id,enabled:p.enabled,started:p.started}));})();`},bundle:true,plugins:[workerPlugin],platform:'browser',format:'iife',outfile:dir+'/fixture.js',loader:{'.png':'dataurl'},define:{__SYNCORD_VERSION__:'"0.4.5"'},logLevel:'silent'});
   writeFileSync(dir+'/index.html',`<!doctype html><html><body><script>
    window.audit={intervals:0,observers:0,frames:0,network:0,listeners:0};window.SyncordNative={getSettings:async()=>({}),setSettings:async()=>{}};
    const timers=new Set(),timeout=window.setTimeout.bind(window),clear=window.clearTimeout.bind(window);window.setTimeout=(fn,ms,...args)=>{const id=timeout(()=>{timers.delete(id);fn(...args)},ms);timers.add(id);return id};window.clearTimeout=id=>{timers.delete(id);clear(id)};Object.defineProperty(audit,'timeouts',{enumerable:true,get:()=>timers.size});
@@ -37,7 +38,7 @@ test('plugin bulk UI: filtered list still updates all, exact restore, close/reop
     window.starts=Array(10).fill(0);window.cleanups=Array(10).fill(0);
     for(let i=0;i<10;i++){manager.definePlugin({id:'fixture-'+i,name:'Fixture '+i,permissions:{},enabledByDefault:false,start(ctx){starts[i]++;ctx.disposable(()=>cleanups[i]++);},async stop(){if(window.stopGate)await window.stopGate;}});settings.set('plugins.fixture-'+i+'.enabled',i<7);}
     await manager.startAll();await settings.flush();})();
-  `},bundle:true,platform:'browser',format:'iife',outfile:dir+'/fixture.js',loader:{'.png':'dataurl'},define:{__SYNCORD_VERSION__:'"0.4.5"'},logLevel:'silent'});
+  `},bundle:true,plugins:[workerPlugin],platform:'browser',format:'iife',outfile:dir+'/fixture.js',loader:{'.png':'dataurl'},define:{__SYNCORD_VERSION__:'"0.4.5"'},logLevel:'silent'});
   writeFileSync(dir+'/index.html','<!doctype html><html><style>body{margin:0;background:#111;color:#eee;font:14px system-ui;--font-primary:system-ui;--background-primary:#313338;--background-secondary:#202127;--text-normal:#eee;--text-muted:#aaa}</style><body><script>window.saved={};window.SyncordNative={getSettings:async()=>saved,setSettings:async value=>{saved=structuredClone(value)}};window.Syncord={common:{stores:{},actions:{},react:{},utils:{}},webpack:{getRequire:()=>undefined}};</script><script src="fixture.js"></script></body></html>');
   writeFileSync(dir+'/main.cjs',`
    const {app,BrowserWindow}=require('electron'),assert=require('node:assert/strict');app.setPath('userData',${JSON.stringify(dir+'/profile')});

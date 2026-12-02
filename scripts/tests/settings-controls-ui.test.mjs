@@ -1,3 +1,4 @@
+import {workerPlugin} from '../lib/workerBundle.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
@@ -16,7 +17,7 @@ test('Settings controls: actual plugin sections share icons, transitions, toolti
    import {setLocale,SUPPORTED_LOCALES,t} from './src/renderer/i18n';
    import {bindTooltip} from './src/renderer/ui/tooltip';
    window.api={ready:settings.init(),openSettings,closeSettings,settings,setLocale,SUPPORTED_LOCALES,t,bindTooltip};
-  `},bundle:true,platform:'browser',format:'iife',outfile:dir+'/fixture.js',loader:{'.png':'dataurl'},define:{__SYNCORD_VERSION__:'"0.4.2"'},logLevel:'silent'});
+  `},bundle:true,plugins:[workerPlugin],platform:'browser',format:'iife',outfile:dir+'/fixture.js',loader:{'.png':'dataurl'},define:{__SYNCORD_VERSION__:'"0.4.2"'},logLevel:'silent'});
   writeFileSync(dir+'/index.html',`<!doctype html><html><head><style>body{margin:0;background:#111;color:#eee;font:14px system-ui;--font-primary:system-ui;--background-primary:#313338;--background-secondary:#202127;--text-normal:#eee;--text-muted:#aaa}</style></head><body><select id="native-discord"><option>Native</option></select><script>window.scheduledListeners=new Set();const add=window.addEventListener.bind(window),remove=window.removeEventListener.bind(window);window.addEventListener=(name,fn,options)=>{if(name==='Syncord-scheduled-messages-change')scheduledListeners.add(fn);add(name,fn,options);};window.removeEventListener=(name,fn,options)=>{if(name==='Syncord-scheduled-messages-change')scheduledListeners.delete(fn);remove(name,fn,options);};window.Syncord={common:{stores:{ApplicationStore:{getApplications:()=>[{id:'787443973538971748',name:'Cyberpunk 2077',icon_hash:'023b9ec72cd60e31e25bca878c77984a'},{id:'200000000000000002',name:'Cyber game with a very long title that must stay inside its own row without touching its favorite button'}]}},actions:{},utils:{},react:{}},webpack:{getRequire:()=>undefined}};</script><script src="fixture.js"></script></body></html>`);
   writeFileSync(dir+'/app.cjs',`
    const {app,BrowserWindow}=require('electron');const assert=require('node:assert/strict');

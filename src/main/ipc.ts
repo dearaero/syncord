@@ -2,6 +2,8 @@ import {registerDrop,closeDrops,dropSettingsChanged} from './drop';
 import {DROP_IPC} from '../shared/drop';
 import {registerPopoutChats,closePopoutChats} from "./popoutChats";
 import {SUPPORTER_IPC} from "../shared/supporter";
+import {TRANSLATOR_IPC} from "../shared/translator";
+import {readTranslatorFile,removeTranslatorModel,startTranslatorDownload,translatorStatus} from "./translator";
 import {ecosystemHandlers,createEcosystemSupporterScope} from "./ecosystem";
 import {statisticsSnapshot,statisticsStorage} from "./statistics";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
@@ -81,6 +83,9 @@ const IPC_RATE_LIMIT_EXEMPT: ReadonlySet<string> = new Set([
   DROP_IPC.READ,
   DROP_IPC.WRITE,
   RECORDING_IPC.PLAYBACK_READ,
+  // Polled while the model downloads, then read in 8 MB slices of fixed files.
+  TRANSLATOR_IPC.STATUS,
+  TRANSLATOR_IPC.READ,
   RECORDING_IPC.PLAYBACK_CLOSE,
   RECORDING_IPC.STATUS,
   IPC.PING,
@@ -144,6 +149,10 @@ export function registerIpc(): void {
     if(!scope){scope=createEcosystemSupporterScope();supporterScopes.set(senderId,scope);const owned=scope;event.sender.once('destroyed',()=>{owned.dispose();supporterScopes.delete(senderId);});}
     return scope.handlers[channel](...args);
   });
+  handle(TRANSLATOR_IPC.STATUS, () => translatorStatus());
+  handle(TRANSLATOR_IPC.DOWNLOAD, () => startTranslatorDownload());
+  handle(TRANSLATOR_IPC.READ, (_event, file, offset) => readTranslatorFile(file, offset));
+  handle(TRANSLATOR_IPC.REMOVE, () => removeTranslatorModel());
   handle(IPC.STATISTICS_SNAPSHOT, () => statisticsSnapshot());
   handle(IPC.STATISTICS_STORAGE, () => statisticsStorage());
   handle(SNAPSHOT_IPC.COPY, (event, rect) => copySnapshot(event, rect));

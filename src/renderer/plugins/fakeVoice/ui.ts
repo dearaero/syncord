@@ -753,9 +753,11 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
       const height=Math.max(0,...rects.map(rect=>rect.height));
       const width=rects.reduce((sum,rect)=>sum+rect.width,0);
       if(height>0&&width>0){
-        node.style.width=`${Math.min(128,width)}px`;
-        node.style.height=`${Math.min(64,height)}px`;
-        node.style.maxHeight='64px';node.style.alignSelf='center';
+        // Writing an unchanged size still dirties layout, and the rect read below would then force it.
+        const w=`${Math.min(128,width)}px`,h=`${Math.min(64,height)}px`;
+        if(node.style.width!==w)node.style.width=w;
+        if(node.style.height!==h)node.style.height=h;
+        if(node.style.maxHeight!=='64px'){node.style.maxHeight='64px';node.style.alignSelf='center';}
       }
     }
     // Adding our control must never wrap/reposition Discord's own settings/audio buttons.
@@ -792,10 +794,8 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
       }
       return;
     }
-    host.style.left = `${rect.left}px`;
-    host.style.top = `${rect.top}px`;
-    host.style.width = `${rect.width}px`;
-    host.style.height = `${rect.height}px`;
+    const box = { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` };
+    for (const key of ["left", "top", "width", "height"] as const) if (host.style[key] !== box[key]) host.style[key] = box[key];
     if (slot) resizeObs?.observe(slot);
   };
 
@@ -851,8 +851,13 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
   };
 
   const onMove = () => schedule();
+  // Scrolling the chat or member list never moves the account panel; only a scroller that holds it can.
+  const onScroll = (event: Event) => {
+    const target = event.target;
+    if (target === document || !accountPanel || (target instanceof Node && target.contains(accountPanel))) schedule();
+  };
   window.addEventListener("resize", onMove);
-  window.addEventListener("scroll", onMove, true);
+  window.addEventListener("scroll", onScroll, true);
 
   tryMount();
   const observer = new BodyMutationObserver(records => {
@@ -879,7 +884,7 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
     resizeObs?.disconnect();
     accountPanel = accountSettings = undefined;
     window.removeEventListener("resize", onMove);
-    window.removeEventListener("scroll", onMove, true);
+    window.removeEventListener("scroll", onScroll, true);
     if (raf) cancelAnimationFrame(raf);
     window.clearInterval(bootTries);
     window.clearTimeout(bootStop);

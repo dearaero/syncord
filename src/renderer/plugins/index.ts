@@ -47,6 +47,7 @@ import "./emojiDownloader";
 import "./bulkSend";
 import "./dynamicStatus";
 import "./afkReply";
+import "./messageTranslator";
 
 
 

@@ -526,17 +526,34 @@ const deletedLabel = (logged: LogEntry | undefined, count: number): string => {
  * A collapsed run that opened a group keeps its avatar row only when the
  * author's next message follows it, since Discord renders that one without a header.
  */
+/**
+ * classList.remove() rewrites the class attribute even when nothing changes, which
+ * invalidates style for the row; on every row each frame that forced a full recalc.
+ */
+function drop(el: Element, ...names: string[]): void {
+  for (const name of names) if (el.classList.contains(name)) el.classList.remove(name);
+}
+
+/** Lists whose group gap was already read; reading it forces style, so once per list. */
+const measured = new WeakSet<Element>();
+
 function groupDeleted(list: Element | null | undefined): void {
   if (!list) return;
+  // Nothing deleted and nothing left over from an earlier grouping: no work, and no style reads.
+  if (!list.querySelector("li.dion-ml-deleted, li.dion-ml-merged, li.dion-ml-keephead, li.dion-ml-gap")) return;
   const rows = [...list.querySelectorAll<HTMLElement>('li[id^="chat-messages-"]')];
-  // Discord's gap before a new author group, read from an untouched head row so it follows compact/cozy and theme spacing.
-  const plain = rows.find((row) => isHead(row) && !row.classList.contains("dion-ml-deleted"));
-  const gap = plain && messageBody(plain) ? getComputedStyle(messageBody(plain) as HTMLElement).marginTop : "";
-  if (gap && gap !== "0px" && (list as HTMLElement).style) (list as HTMLElement).style.setProperty("--dion-ml-group", gap);
+  if (!measured.has(list)) {
+    // Discord's gap before a new author group, read from an untouched head row so it follows compact/cozy and theme spacing.
+    const plain = rows.find((row) => isHead(row) && !row.classList.contains("dion-ml-deleted"));
+    const body = plain && messageBody(plain);
+    const gap = body ? getComputedStyle(body).marginTop : "";
+    if (body) measured.add(list);
+    if (gap && gap !== "0px" && (list as HTMLElement).style) (list as HTMLElement).style.setProperty("--dion-ml-group", gap);
+  }
   for (let i = 0; i < rows.length; i++) {
     const lead = rows[i];
     if (!lead) continue;
-    lead.classList.remove("dion-ml-merged", "dion-ml-keephead", "dion-ml-gap");
+    drop(lead, "dion-ml-merged", "dion-ml-keephead", "dion-ml-gap");
     if (!lead.classList.contains("dion-ml-deleted")) continue;
     const first = rowEntry(lead);
     const author = first?.logged?.authorId;
@@ -545,8 +562,8 @@ function groupDeleted(list: Element | null | undefined): void {
       const next = rows[end + 1];
       if (!next?.classList.contains("dion-ml-deleted") || isHead(next) || rowEntry(next)?.logged?.authorId !== author) break;
       end++;
-      next.classList.add("dion-ml-merged");
-      next.classList.remove("dion-ml-keephead");
+      next.classList.toggle("dion-ml-merged", true);
+      drop(next, "dion-ml-keephead");
       next.classList.toggle("dion-ml-open", lead.classList.contains("dion-ml-open"));
     }
     const after = rows[end + 1];
@@ -574,7 +591,7 @@ function paintItem(el: HTMLElement): void {
   if (!deleted && !edited) {
     found?.remove();
     el.querySelector(":scope > .dion-ml-versions")?.remove();
-    el.classList.remove("dion-ml-open");
+    drop(el, "dion-ml-open");
     return;
   }
   const key = found_.key;
