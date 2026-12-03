@@ -42,7 +42,8 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
      await win.loadFile(file);
      const result=await win.webContents.executeJavaScript(String.raw`(async()=>{
       const q=s=>document.querySelector(s),pause=(ms=80)=>new Promise(r=>setTimeout(r,ms));
-      const clickText=(text,scope='.sn-workspace')=>{const b=[...document.querySelectorAll(scope+' button')].find(e=>e.textContent===text);if(!b)throw Error('button missing: '+text);b.click();};
+      const clickText=(text,scope='.sn-workspace')=>{const b=[...document.querySelectorAll(scope+' button')].find(e=>e.textContent===text||e.getAttribute('aria-label')===text);if(!b)throw Error('button missing: '+text);b.click();};
+      const menu=label=>{clickText('More options');if(!q('.sn-menu'))throw Error('more menu did not open');clickText(label,'.sn-menu');if(q('.sn-menu')?.querySelector('[role=menuitemradio][aria-checked=true]')?.textContent===label)document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));if(q('.sn-menu'))throw Error('menu stayed open after '+label);};
       const input=(selector,value)=>{const e=q(selector);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));};
       const assert=(condition,message)=>{if(!condition)throw Error(message);};
       const open=async()=>{q('[data-syncord-notes-nav] a').click();await pause(250);assert(q('.sn-source'),'workspace did not open');};
@@ -53,36 +54,42 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
       assert(getComputedStyle(inactiveLink).backgroundColor==='rgba(0, 0, 0, 0)','inactive Notes must be transparent');
       await open();
       assert(getComputedStyle(q('[data-syncord-notes-nav] .sn-nav-link')).backgroundColor!=='rgba(0, 0, 0, 0)','active Notes missing selection');
-      assert(q('.sn-header').parentElement===q('.sn-document')&&!q('.sn-list-panel .sn-header'),'header must sit above editor, not note list');
-      assert(!q('.sn-list-panel')&&q('.sn-tabs').parentElement===q('.sn-document'),'vertical note sidebar must be replaced by top tabs');
-      assert(q('.sn-tabs').getBoundingClientRect().bottom<=q('.sn-header').getBoundingClientRect().top,'tabs must sit at very top');
+      assert(q('.sn-header').parentElement===q('.sn-document')&&q('.sn-list').closest('.sn-sidebar')&&!q('.sn-sidebar .sn-header'),'list must be a sidebar beside the document header');
+      assert(q('.sn-sidebar').getBoundingClientRect().right<=q('.sn-header').getBoundingClientRect().left+1,'note list must sit left of the editor');
+      assert(!q('.sn-manager')&&!q('.sn-tabs')&&!q('.sn-workspace select[aria-label="Filter notes"]'),'old management rows must be gone');
+      assert(q('.sn-header').querySelectorAll('button:not([hidden])').length<=5,'header must stay small');
       assert(q('.sn-list').getAttribute('role')==='tablist'&&q('.sn-note-row').getAttribute('role')==='tab','notes must be accessible tabs');
       const friends=q('#sidebar a[href="/channels/@me"]');
       assert(friends.classList.contains('interactiveSelected_test')&&friends.getAttribute('aria-selected')==='true','native selection state must not be mutated');
       assert(getComputedStyle(friends).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(friends.parentElement).backgroundColor==='rgba(0, 0, 0, 0)','previous native selected row still highlighted');
-      for(const selector of ['.sn-search','select[aria-label="New note template"]','select[aria-label="Filter notes"]','select[aria-label="Sort notes"]','input[type=file]']){
-        assert(q(selector).closest('.sn-manager')?.parentElement===q('.sn-document'),'management control must sit above editor: '+selector);
-      }
-      for(const label of ['+ New','Import','Back up'])assert([...q('.sn-manager').querySelectorAll('button')].some(e=>e.textContent===label),'missing management action: '+label);
+      assert(q('.sn-search').closest('.sn-sidebar')&&q('input[type=file]')&&q('.sn-sidebar button[aria-label="Create a note"]'),'search and create must sit in the list');
+      clickText('More options');
+      for(const label of ['Create a note','New meeting note','New task list','Duplicate','Export .md','Import','Back up','Edit','Split','Preview','Last updated','Title A–Z','Move to trash'])assert([...q('.sn-menu').querySelectorAll('button')].some(e=>e.textContent===label),'missing menu action: '+label);
+      const tick=label=>[...q('.sn-menu').querySelectorAll('button')].find(e=>e.textContent===label).getAttribute('aria-checked');
+      assert(tick('Last updated')==='true'&&tick('Title A–Z')==='false','sort tick missing');
+      clickText('Title A–Z','.sn-menu');assert(q('.sn-menu')&&tick('Title A–Z')==='true'&&tick('Last updated')==='false'&&readPreference('sort')==='title','radio pick must update the open menu');
+      clickText('Split','.sn-menu');assert(q('.sn-menu')&&tick('Split')==='true'&&tick('Edit')==='false'&&q('.sn-workspace').dataset.mode==='split','view pick must update the open menu');
+      clickText('Last updated','.sn-menu');clickText('Edit','.sn-menu');
+      document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));assert(!q('.sn-menu'),'outside click must close the menu');
       assert(q('.native-chat').inert&&getComputedStyle(q('.native-chat')).visibility==='hidden','native pane not covered');
       assert(!q('#sidebar').inert&&getComputedStyle(q('#sidebar')).visibility!=='hidden','sidebar must stay available');
       assert(getComputedStyle(q('.sn-source')).userSelect==='text','editor text cannot be selected');
       const welcome=q('.sn-source').value;assert(welcome.includes('# Welcome to Notes'),'welcome missing');
-      assert(q('.sn-header strong').textContent==='Notes'&&q('.sn-nav-link').getAttribute('aria-label')==='Notes','English workspace/navigation labels missing');
-      const template=q('select[aria-label="New note template"]');template.value='meeting';clickText('+ New');await pause(150);
+      assert(q('.sn-section-title').textContent==='Notes'&&q('.sn-nav-link').getAttribute('aria-label')==='Notes','English workspace/navigation labels missing');
+      menu('New meeting note');await pause(150);
       assert(q('.sn-title').value==='Meeting'&&q('.sn-source').value.startsWith('# Meeting notes'),'meeting template must be English');
-      assert(!q('.sn-tags')&&document.querySelectorAll('.sn-title').length===1&&q('.sn-title').closest('label').textContent==='Note title','tags must be replaced with a single labeled title field');
+      assert(!q('.sn-tags')&&document.querySelectorAll('.sn-title').length===1&&q('.sn-title').getAttribute('aria-label')==='Note title'&&q('.sn-title').closest('.sn-header'),'title must be a single labeled field in the header');
       input('.sn-title','Project <script>');assert(q('.sn-note-row[aria-selected="true"] strong').textContent==='Project <script>','tab title must update immediately');input('.sn-source','# Başlık\n\n**Kalın** ve *italik*.\n\nFirst line\r\nSecond **line**\nThird line\n\n- [x] Görev\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n<script>window.pwned=true</script>\n\n[x](javascript:alert(1))\n\n![tracker](https://example.com/image.png)');
       await pause(850);
       assert(q('.sn-save-status').textContent.includes('Saved'),'autosave failed');
       const id=readPreference('selectedId'),store=new api.NotesStore(account),note=await store.get(id);
       assert(note.title==='Project <script>','metadata save failed');
       const other=new api.NotesStore(account+'1');assert((await other.list()).length===0,'account isolation failed');await other.close();
-      clickText('Split');await pause(100);
+      menu('Split');await pause(100);
       assert(q('.sn-preview strong').textContent==='Kalın'&&q('.sn-preview table')&&q('.sn-preview input[type=checkbox]').checked,'GFM preview missing');assert(!q('.sn-preview li').textContent.includes('[x]'),'task marker rendered twice');assert(q('.sn-preview input[type=checkbox]').getAttribute('aria-label')==='Completed','English task label missing');
       assert(!q('.sn-preview script')&&!q('.sn-preview img')&&!q('.sn-preview a[href^="javascript:"]')&&!window.pwned,'unsafe preview');
       for(const mode of ['Split','Preview']){
-        clickText(mode);
+        if(mode==='Split')menu('Split');else{clickText('Preview');assert(q('.sn-workspace').dataset.mode==='preview'&&q('[aria-label="Preview"]').getAttribute('aria-pressed')==='true','preview toggle failed');}
         const paragraph=[...q('.sn-preview').querySelectorAll('p')].find(p=>p.textContent.startsWith('First line'));
         assert(paragraph?.querySelectorAll('br').length===2,mode+' must preserve single LF/CRLF line breaks');
         assert(paragraph.querySelector('strong')?.textContent==='line',mode+' must preserve inline Markdown');
@@ -90,7 +97,7 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
         assert(lineY(paragraph.firstChild)<lineY(paragraph.querySelector('strong'))&&lineY(paragraph.querySelector('strong'))<lineY(paragraph.lastChild),mode+' lines must be visibly separate');
         assert(q('.sn-source').value===note.content,mode+' must not rewrite stored Markdown');
       }
-      clickText('Split');
+      menu('Split');
       input('.sn-search','project');await pause(140);assert(q('.sn-list').children.length===1,'title search failed');input('.sn-search','');await pause(140);
       const editor=q('.sn-source'),position=editor.value.indexOf('Görev');editor.focus();editor.setSelectionRange(position,position+5);
       editor.dispatchEvent(new KeyboardEvent('keydown',{key:'b',ctrlKey:true,bubbles:true}));assert(editor.value.includes('**Görev**'),'keyboard formatting failed');
@@ -98,8 +105,8 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
       editor.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,shiftKey:true,bubbles:true}));assert(editor.value.includes('**Görev**'),'redo failed');
       editor.dispatchEvent(new KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true}));
       clickText('Pin');await pause(750);assert((await store.get(id)).pinned,'pin failed');
-      clickText('Export .md');await pause(30);assert((await downloads.at(-1).text()).includes('# Başlık'),'Markdown download failed');
-      clickText('Back up');await pause(100);const backup=JSON.parse(await downloads.at(-1).text());assert(backup.documents.length===2&&backup.format==='syncord-notes','backup failed');
+      menu('Export .md');await pause(30);assert((await downloads.at(-1).text()).includes('# Başlık'),'Markdown download failed');
+      menu('Back up');await pause(100);const backup=JSON.parse(await downloads.at(-1).text());assert(backup.documents.length===2&&backup.format==='syncord-notes','backup failed');
       clickText('Close');await pause(150);assert(!q('.sn-workspace')&&!q('.native-chat').inert&&!q('.native-chat').classList.contains('sn-covered'),'close did not restore DM');
       assert(getComputedStyle(q('[data-syncord-notes-nav] .sn-nav-link')).backgroundColor==='rgba(0, 0, 0, 0)','closed Notes still selected');
       assert(!q('[data-syncord-notes-active]')&&getComputedStyle(q('#sidebar a[href="/channels/@me"]')).backgroundColor==='rgb(70, 70, 70)','closing must restore native page selection');
@@ -109,13 +116,14 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
       const invalid=new DataTransfer();invalid.items.add(new File(['{"format":"wrong"}'],'bad.json'));q('input[type=file]').files=invalid.files;q('input[type=file]').dispatchEvent(new Event('change'));await pause(120);assert(!q('.sn-banner').hidden&&q('.sn-banner').textContent==='This file is not a Syncord notes backup.'&&(await store.list()).length===4,'invalid backup must show an English error');
       const dt=new DataTransfer();dt.items.add(new File(['# İçe aktarılan\n\nİçerik'],'Import.md',{type:'text/markdown'}));q('input[type=file]').files=dt.files;q('input[type=file]').dispatchEvent(new Event('change'));await pause(250);
       assert(q('.sn-title').value==='Import'&&q('.sn-source').value.includes('İçerik'),'Markdown import failed');
-      clickText('Move to trash');await pause(160);const filter=q('select[aria-label="Filter notes"]');filter.value='trash';filter.dispatchEvent(new Event('change'));await pause(50);
+      menu('Move to trash');await pause(160);const trashToggle=q('.sn-trash-toggle');assert(trashToggle.textContent.includes('Trash')&&q('.sn-badge').textContent==='1','trash count missing');trashToggle.click();await pause(50);
       assert(q('.sn-list').textContent.includes('Import'),'trash missing');q('.sn-note-row').click();await pause(140);assert(q('.sn-source').disabled,'trashed note must be read-only');
-      clickText('Restore');await pause(150);assert(!q('.sn-source').disabled,'restore failed');
-      clickText('Move to trash');await pause(150);filter.value='trash';filter.dispatchEvent(new Event('change'));q('.sn-note-row').click();await pause(140);
+      assert(!q('.sn-trash-bar').hidden&&q('.sn-toolbar').hidden,'trashed note must show the trash bar instead of formatting');
+      clickText('Restore');await pause(150);assert(!q('.sn-source').disabled&&q('.sn-trash-bar').hidden,'restore failed');
+      menu('Move to trash');await pause(150);trashToggle.click();await pause(30);q('.sn-note-row').click();await pause(140);
       const removedId=readPreference('selectedId');clickText('Delete permanently');await pause(50);assert(q('.sn-confirm').open,'confirmation missing');clickText('Cancel','.sn-confirm');await pause(80);assert(await store.get(removedId),'cancel removed note');
       clickText('Delete permanently');await pause(50);clickText('Delete permanently','.sn-confirm');await pause(140);assert(!await store.get(removedId),'permanent deletion failed');
-      filter.value='all';filter.dispatchEvent(new Event('change'));q('.sn-note-row').click();await pause(140);
+      assert(q('.sn-trash-toggle').textContent.includes('All notes'),'trash view must offer the way back');trashToggle.click();await pause(30);q('.sn-note-row').click();await pause(140);
       input('.sn-source','unsaved before navigation');q('#sidebar a[href="/channels/@me/123"]').click();await pause(180);
       assert(!q('.sn-workspace'),'navigation must close Notes');assert((await store.get(readPreference('selectedId'))).content==='unsaved before navigation','navigation lost draft');
       await open();
@@ -148,7 +156,7 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
       const own=getComputedStyle(note),sibling=getComputedStyle(other),previous=getComputedStyle(document.querySelector('#sidebar a[href="/channels/@me"]'));
       return previous.backgroundColor==='rgba(0, 0, 0, 0)'&&note.getAttribute('aria-pressed')==='true'&&!note.matches(':hover')&&own.backgroundColor!==sibling.backgroundColor&&own.boxShadow==='none'&&own.backgroundColor==='rgb(70, 70, 70)'&&own.color==='rgb(255, 255, 255)'&&sibling.backgroundColor==='rgb(36, 36, 41)';
      })()`);
-     await win.webContents.executeJavaScript(`[...document.querySelectorAll('.sn-workspace button')].find(e=>e.textContent==='Close').click()`);
+     await win.webContents.executeJavaScript(`[...document.querySelectorAll('.sn-workspace button')].find(e=>e.getAttribute('aria-label')==='Close').click()`);
      await new Promise(r=>setTimeout(r,150));
      await hover('#sidebar a[href="/channels/@me/123"]');
      result.inactiveHover=await win.webContents.executeJavaScript(`getComputedStyle(document.querySelector('.sn-nav-link')).backgroundColor==='rgba(0, 0, 0, 0)'`);
@@ -172,25 +180,26 @@ test('notes UI: native navigation, autosave, account isolation, imports, Markdow
      for(const width of [1240,860,620,480]){
       win.setContentSize(width,850);
       await new Promise(r=>setTimeout(r,80));
-      const bounds=await win.webContents.executeJavaScript(String.raw`(()=>{const r=document.querySelector('.sn-workspace');return {width:r.clientWidth,scroll:r.scrollWidth,source:document.querySelector('.sn-source').getBoundingClientRect().toJSON(),preview:document.querySelector('.sn-preview').getBoundingClientRect().toJSON(),manager:document.querySelector('.sn-manager').getBoundingClientRect().toJSON(),controls:[...document.querySelectorAll('.sn-manager input:not([hidden]),.sn-manager select,.sn-manager button')].map(e=>e.getBoundingClientRect().toJSON())};})()`);
-      if(width===1240||width===620)require('node:fs').writeFileSync('/tmp/syncord-notes-'+width+'.png',(await win.webContents.capturePage()).toPNG());
+      const bounds=await win.webContents.executeJavaScript(String.raw`(()=>{const r=document.querySelector('.sn-workspace');return {width:r.clientWidth,scroll:r.scrollWidth,source:document.querySelector('.sn-source').getBoundingClientRect().toJSON(),preview:document.querySelector('.sn-preview').getBoundingClientRect().toJSON(),manager:document.querySelector('.sn-header').getBoundingClientRect().toJSON(),controls:[...document.querySelectorAll('.sn-header button')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).map(e=>e.getBoundingClientRect().toJSON())};})()`);
+      if(width===1240||width===620)require('node:fs').writeFileSync(require('node:path').join(process.env.NOTES_SHOT_DIR||require('node:os').tmpdir(),'syncord-notes-'+width+'.png'),(await win.webContents.capturePage()).toPNG());
       for(const rect of bounds.controls){if(rect.width<=0||rect.left<bounds.manager.left||rect.right>bounds.manager.right||rect.bottom>bounds.manager.bottom)throw Error('management controls overflow at '+width+': '+JSON.stringify(bounds));}
       if(bounds.source.height<60)throw Error('controls left no editing space at '+width+': '+JSON.stringify(bounds));
       if(bounds.scroll>bounds.width+1)throw Error('responsive overflow at '+width+': '+JSON.stringify(bounds));
       if(bounds.width<=620&&bounds.preview.y<=bounds.source.y)throw Error('split panes did not stack: '+JSON.stringify(bounds));
      }
      result.responsive=true;
-     result.tabOverflow=await win.webContents.executeJavaScript(String.raw`(async()=>{
-       const list=document.querySelector('.sn-list');if(list.scrollWidth<=list.clientWidth)return false;
-       const last=list.querySelector('[role="tab"]:last-child');last.click();await new Promise(r=>setTimeout(r,150));
-       const tab=list.querySelector('[aria-selected="true"]').getBoundingClientRect(),strip=list.getBoundingClientRect();
-       return tab.left>=strip.left-1&&tab.right<=strip.right+1&&list.scrollLeft>0;
+     result.narrowList=await win.webContents.executeJavaScript(String.raw`(async()=>{
+       const q=s=>document.querySelector(s),root=q('.sn-workspace'),toggle=q('.sn-list-toggle');
+       if(getComputedStyle(toggle).display==='none'||getComputedStyle(q('.sn-sidebar')).visibility!=='hidden')return false;
+       toggle.click();await new Promise(r=>setTimeout(r,260));if(root.dataset.list!=='open'||getComputedStyle(q('.sn-sidebar')).visibility!=='visible')return false;
+       const last=q('.sn-list [role="tab"]:last-child');last.click();await new Promise(r=>setTimeout(r,200));
+       return root.dataset.list==='closed'&&q('.sn-note-row[aria-selected="true"]')===q('.sn-list [role="tab"]:last-child');
      })()`);
      result.emptyHeader=await win.webContents.executeJavaScript(String.raw`(async()=>{
        await stopNotes();const store=new api.NotesStore(account);
        for(const summary of await store.list()){const note=await store.get(summary.id);note.deletedAt=Date.now();await store.save(note);}await store.close();
        startNotes();await new Promise(r=>setTimeout(r,80));document.querySelector('[data-syncord-notes-nav] a').click();await new Promise(r=>setTimeout(r,200));
-       const header=document.querySelector('.sn-header');return header.getBoundingClientRect().height>0&&document.querySelector('.sn-manager').getBoundingClientRect().height>0&&!document.querySelector('.sn-empty').hidden&&document.querySelector('.sn-document-content').hidden;
+       const header=document.querySelector('.sn-header');return header.getBoundingClientRect().height>0&&document.querySelector('.sn-heading').textContent==='Notes'&&!document.querySelector('.sn-heading').hidden&&!document.querySelector('.sn-empty').hidden&&document.querySelector('.sn-empty button').textContent==='Create a note'&&document.querySelector('.sn-document-content').hidden;
      })()`);
      result.cleanup=await win.webContents.executeJavaScript(String.raw`(async()=>{await stopNotes();return !document.querySelector('.sn-workspace')&&!document.querySelector('[data-syncord-notes-nav]')&&!document.querySelector('[data-syncord-notes-active]')&&!document.querySelector('.sn-covered')&&!document.querySelector('.sn-host')&&!document.querySelector('.native-chat').inert;})()`);
      console.log('NOTES_UI_RESULT:'+JSON.stringify(result));win.destroy();app.exit(0);

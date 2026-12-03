@@ -860,11 +860,20 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
   window.addEventListener("scroll", onScroll, true);
 
   tryMount();
+  // While the button is unmounted or its row was rejected, every chat change used to rerun the panel
+  // search and its rect reads in the next frame; a big history load made that every frame.
+  let slowTimer = 0;
+  const scheduleSlow = () => {
+    if (slowTimer) return;
+    slowTimer = window.setTimeout(() => { slowTimer = 0; schedule(); }, 500);
+  };
   const observer = new BodyMutationObserver(records => {
     // Chat messages and utility-panel updates do not move the account controls.
     // Keep native subtree changes and React replacements observable.
-    if (!host?.isConnected || !slot?.isConnected || !accountPanel?.isConnected || !accountSettings?.isConnected || !accountPanel.contains(accountSettings)
-      || records.some(record => accountPanel?.contains(record.target))) schedule();
+    const panel = accountPanel?.isConnected ? accountPanel : undefined;
+    if (panel && records.some(record => panel.contains(record.target))) { schedule(); return; }
+    if (!host?.isConnected || !slot) { scheduleSlow(); return; }
+    if (!slot.isConnected || !panel || !accountSettings?.isConnected || !panel.contains(accountSettings)) schedule();
   });
   if (document.body) observer.observe(document.body, { childList: true, subtree: true });
 
@@ -886,6 +895,7 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
     window.removeEventListener("resize", onMove);
     window.removeEventListener("scroll", onScroll, true);
     if (raf) cancelAnimationFrame(raf);
+    window.clearTimeout(slowTimer);
     window.clearInterval(bootTries);
     window.clearTimeout(bootStop);
     try {

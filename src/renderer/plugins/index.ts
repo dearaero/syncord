@@ -48,6 +48,9 @@ import "./bulkSend";
 import "./dynamicStatus";
 import "./afkReply";
 import "./messageTranslator";
+import "./friendCleaner";
+import "./userFollow";
+import "./usernameSwap";
 
 
 

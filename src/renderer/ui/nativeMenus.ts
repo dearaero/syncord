@@ -125,3 +125,38 @@ export function appendNativeMenuAction(menu:Element,id:string,label:string,actio
   const focus=(on:boolean):void=>{const cls=[...menu.querySelectorAll('[role="menuitem"]')].flatMap(el=>[...el.classList]).find(name=>/focus/i.test(name));for(const other of menu.querySelectorAll<HTMLElement>('[role="menuitem"]')){if(cls)other.classList.toggle(cls,on&&other===row);other.setAttribute('data-marquee-active',String(on&&other===row));}};
   row.addEventListener('pointerenter',()=>focus(true));row.addEventListener('pointerleave',()=>focus(false));row.setAttribute('data-marquee-active','false');sample.parentElement.append(row);
 }
+const BOX_OFF='M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v14h14V5H5Z';
+const BOX_ON='M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',CHECK='m9.5 16.2-3.7-3.7 1.4-1.4 2.3 2.3 6.3-6.3 1.4 1.4-7.7 7.7Z';
+/** The checkbox glyph: Discord's own from a native row in the same state when the menu has one, drawn otherwise. */
+function checkboxIcon(menu:Element,checked:boolean):SVGElement {
+  const native=menu.querySelector(`[role="menuitemcheckbox"][aria-checked="${checked}"]:not([${NATIVE_MENU_ROW}]) svg`);
+  if(native)return native.cloneNode(true) as SVGElement;
+  const doc=menu.ownerDocument,svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','18');svg.setAttribute('height','18');svg.setAttribute('aria-hidden','true');svg.style.flexShrink='0';
+  const path=(d:string,fill:string):SVGPathElement=>{const p=doc.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.setAttribute('fill',fill);return p;};
+  svg.append(...(checked?[path(BOX_ON,'var(--brand-500,#5865f2)'),path(CHECK,'#fff')]:[path(BOX_OFF,'currentColor')]));
+  return svg;
+}
+/**
+ * A checkbox row cloned from a native checkbox row (or a plain row when the menu has none), placed after `after`.
+ * Unlike an action it keeps the menu open, as Discord's own checkboxes do. Calling again refreshes its state.
+ */
+export function appendNativeMenuCheckbox(menu:Element,id:string,label:string,checked:boolean,toggle:(next:boolean)=>void,after?:Element|null):void {
+  const paint=(row:HTMLElement,on:boolean):void=>{row.setAttribute('aria-checked',String(on));const icon=checkboxIcon(menu,on),old=row.querySelector('svg');if(old)old.replaceWith(icon);else row.append(icon);};
+  const existing=menu.querySelector<HTMLElement>('[id="'+id+'"]');
+  if(existing){if(existing.getAttribute('aria-checked')!==String(checked))paint(existing,checked);return;}
+  const rows=[...menu.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"],[role="menuitem"]')].filter(row=>!row.hasAttribute(NATIVE_MENU_ROW)&&!row.hasAttribute('aria-haspopup')&&row.getAttribute('aria-disabled')!=='true');
+  const sample=rows.find(row=>row.getAttribute('role')==='menuitemcheckbox')??rows[0];
+  if(!sample?.parentElement)return;
+  const row=sample.cloneNode(true) as HTMLElement;row.id=id;row.setAttribute(NATIVE_MENU_ROW,'');row.setAttribute('role','menuitemcheckbox');row.setAttribute('aria-label',label);row.removeAttribute('aria-labelledby');row.removeAttribute('aria-describedby');
+  for(const name of [...row.classList])if(/danger|focus/i.test(name))row.classList.remove(name);
+  const text=row.querySelector('[data-marquee-overflow] span')??[...row.querySelectorAll('*')].find(el=>!el.children.length&&el.textContent?.trim());
+  if(text)text.textContent=label;else row.textContent=label;
+  paint(row,checked);
+  const run=(event:Event):void=>{event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();const next=row.getAttribute('aria-checked')!=='true';paint(row,next);toggle(next);};
+  const swallow=(event:Event):void=>{event.stopPropagation();event.stopImmediatePropagation();};
+  row.addEventListener('pointerdown',swallow,true);row.addEventListener('click',run,true);row.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')run(event);},true);
+  const focus=(on:boolean):void=>{const cls=[...menu.querySelectorAll('[role^="menuitem"]')].flatMap(el=>[...el.classList]).find(name=>/focus/i.test(name));for(const other of menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')){if(cls)other.classList.toggle(cls,on&&other===row);other.setAttribute('data-marquee-active',String(on&&other===row));}};
+  row.addEventListener('pointerenter',()=>focus(true));row.addEventListener('pointerleave',()=>focus(false));row.setAttribute('data-marquee-active','false');
+  if(after?.parentElement&&menu.contains(after))after.after(row);else sample.parentElement.append(row);
+}

@@ -23,6 +23,7 @@ import {LINK_CLEANER_ID} from "../plugins/linkCleaner/settings";
 import {bindLinkCleanerPanel,isLinkCleanerExpanded,linkCleanerExpandHtml,linkCleanerSectionHtml} from "../plugins/linkCleaner/panel";
 import {DYNAMIC_STATUS_ID,dynamicStatusPanel} from "../plugins/dynamicStatus/settings";
 import {AFK_ID,afkPanel} from "../plugins/afkReply/settings";
+import {USER_FOLLOW_ID,userFollowPanel} from "../plugins/userFollow/settings";
 import type {SimplePanel} from "./simplePanel";
 import {smartUploadExpandButtonHtml,smartUploadSectionHtml,bindSmartUploadPanel,isSmartUploadExpanded} from "../plugins/smartUpload/panel";
 import {SMART_ID} from "../plugins/smartUpload/settings";
@@ -104,7 +105,7 @@ let disposeImageZoomPanel:(()=>void)|undefined;
 let disposeShortcutsPanel:(()=>void)|undefined;
 let disposeLinkCleanerPanel:(()=>void)|undefined;
 /** Plugins whose options are a few plain fields, rendered by simplePanel. */
-const SIMPLE_PANELS:Record<string,SimplePanel>={[DYNAMIC_STATUS_ID]:dynamicStatusPanel,[AFK_ID]:afkPanel};
+const SIMPLE_PANELS:Record<string,SimplePanel>={[DYNAMIC_STATUS_ID]:dynamicStatusPanel,[AFK_ID]:afkPanel,[USER_FOLLOW_ID]:userFollowPanel};
 let disposeSimplePanels:(()=>void)[]=[];
 let disposeSmartUploadPanel:(()=>void)|undefined;
 let settingsControls:SettingsControls|undefined;
@@ -2783,6 +2784,12 @@ function ensureStyles(): void {
       border-color: color-mix(in srgb, var(--dion-brand) 64%, transparent);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--dion-brand) 12%, transparent);
     }
+    #${ROOT_ID} .dion-sp-order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    #${ROOT_ID} .dion-sp-order li { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 8px; background: color-mix(in srgb, var(--dion-bg) 80%, black 5%); }
+    #${ROOT_ID} .dion-sp-order-rank { min-width: 16px; color: var(--dion-muted, var(--dion-text)); opacity: .7; font-size: 12px; font-variant-numeric: tabular-nums; }
+    #${ROOT_ID} .dion-sp-order-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+    #${ROOT_ID} .dion-sp-order button[disabled] { opacity: .35; cursor: default; }
+    #${ROOT_ID} li.dion-sp-order-empty { opacity: .7; font-size: 12px; }
 
     #${ROOT_ID} .dion-limit-controls {
       display: flex;

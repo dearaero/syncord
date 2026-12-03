@@ -20,8 +20,8 @@ export * from './src/renderer/api/discordEvents';
  export const definePlugin=x=>x;export const definePluginSettings=defs=>({bind:()=>({get:key=>globalThis.saved[key]??defs[key].default,set:(key,value)=>globalThis.saved[key]=value})});
  `:args.path==='log'?`
  export const channelIdOf=m=>m.channel_id??m.channelId??'';
- export const deletedInRange=()=>[];export const entry=()=>undefined;export const liveMessage=()=>undefined;
- export const loadLog=()=>{};export const whenLogReady=()=>Promise.resolve();export const holdMessage=()=>{};export const releaseMessage=()=>{};
+ export const deletedInRange=()=>globalThis.deletedRows??[];export const entry=()=>undefined;export const liveMessage=id=>globalThis.liveRows?.[id];
+ export const loadLog=()=>{};export const whenLogReady=()=>Promise.resolve();export const holdMessage=m=>globalThis.held?.push(m.id);export const releaseMessage=()=>{};
  export const onLogReset=()=>()=>{};export const undoDelete=()=>false;export const saveLogNow=()=>{};export const setLogLimit=()=>{};
  export const rememberDelete=m=>{const row={id:m.id,content:m.content,channelId:channelIdOf(m),deleted:1};globalThis.deleted.push(row);return row;};
  export const rememberEdit=(m,next)=>globalThis.edits.push({previous:m.content,next});
@@ -79,4 +79,25 @@ test('message logger: disabling immediately after deletion cancels pending paint
  f.emit({type:'MESSAGE_CREATE',message:{id:MESSAGE,channel_id:CHANNEL,content:'new',author:{id:USER}}});
  f.emit({type:'MESSAGE_DELETE',id:MESSAGE,channelId:CHANNEL});logger.stop();const before=touches;
  await Promise.resolve();assert.equal(touches,before);assert.equal(f.jobs.size,0);assert.equal(f.flux.dispatch,f.original);
+});
+
+test('message logger: a history load snapshots only its own page and restores deletes inside the loaded window',async()=>{
+ const f=world(),record=id=>({id,channel_id:CHANNEL,content:'m'+id,author:{id:USER},hasFlag:()=>false});
+ const ids=Array.from({length:400},(_,i)=>String(1425993161108300000n+BigInt(i*10)));
+ const map=new Map(ids.map(id=>[id,record(id)])),received=[];
+ const cache={_array:ids.map(id=>map.get(id)),hasMoreAfter:true,get:id=>map.get(id),has:id=>map.has(id),receiveMessage(m){received.push(m.id);map.set(m.id,m);}};
+ let emits=0;window.Syncord.common.stores.MessageStore={getMessage:(c,id)=>map.get(id),getMessages:()=>cache,emitChange:()=>emits++};
+ const inside=String(1425993161108300000n+5n),newer=String(1425993161108300000n+10000n);
+ globalThis.held=[];globalThis.deletedRows=[{id:inside,channelId:CHANNEL,deleted:1},{id:newer,channelId:CHANNEL,deleted:1}];
+ globalThis.liveRows={[inside]:record(inside),[newer]:record(newer)};
+ const logger=f.ctx();T.MessageLoggerPlugin.start(logger);f.tick(250);await Promise.resolve();
+ held.length=0;received.length=0;emits=0;
+ f.emit({type:'LOAD_MESSAGES_SUCCESS',channelId:CHANNEL,messages:[{id:ids[0]},{id:ids[1]}]});await Promise.resolve();
+ assert.deepEqual(held,[ids[0],ids[1]],'only the loaded page is copied, not the whole channel cache');
+ assert.deepEqual(received,[inside],'a delete newer than a jumped-to window waits for its own load');assert.equal(emits,1);
+ f.emit({type:'LOAD_MESSAGES_SUCCESS',channelId:CHANNEL,messages:[]});await Promise.resolve();
+ assert.equal(emits,1,'nothing new to put back: no extra chat render');
+ cache.hasMoreAfter=false;f.emit({type:'LOAD_MESSAGES_SUCCESS',channelId:CHANNEL,messages:[]});await Promise.resolve();
+ assert.deepEqual(received,[inside,newer],'at the present every newer delete is shown again');
+ logger.stop();delete globalThis.held;delete globalThis.deletedRows;delete globalThis.liveRows;
 });

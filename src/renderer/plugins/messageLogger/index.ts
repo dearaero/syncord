@@ -89,6 +89,7 @@ type ChannelCache = {
   remove?: (id: string) => unknown;
   update?: (id: string, updater: (message: DiscordMessage) => DiscordMessage) => unknown;
   _array?: { id?: string }[];
+  hasMoreAfter?: boolean;
 };
 
 type MessageStore = {
@@ -285,12 +286,22 @@ function oldestId(cache: ChannelCache | undefined): string | undefined {
   return undefined;
 }
 
+function newestId(cache: ChannelCache): string | undefined {
+  const list = cache._array;
+  const last = Array.isArray(list) ? list[list.length - 1]?.id : undefined;
+  return typeof last === "string" ? last : undefined;
+}
+
 function restore(store: MessageStore, channelId: string): void {
   const cache = store.getMessages?.(channelId);
   if (!cache) return;
   const rows = deletedInRange(channelId, oldestId(cache));
+  // After a jump the cache is a window into history: deletes newer than it belong to a later load,
+  // and splicing them onto its end made every load re-render the chat with rows out of place.
+  const newest = cache.hasMoreAfter === true ? newestId(cache) : undefined;
   let changed = false;
   for (const row of rows) {
+    if (newest && compareId(row.id, newest) > 0) break;
     if (cache.has?.(row.id)) {
       markDeleted(cache, row.id);
       continue;
@@ -380,6 +391,8 @@ function plainMessage(row: LogEntry): DiscordMessage {
 
 function markDeleted(cache: ChannelCache, id: string): void {
   const message = cache.get?.(id);
+  // Already marked by an earlier load; update() clones the whole channel cache each call.
+  if (message?.deleted) return;
   try {
     if (message) message.deleted = true;
   } catch {
@@ -534,22 +547,41 @@ function drop(el: Element, ...names: string[]): void {
   for (const name of names) if (el.classList.contains(name)) el.classList.remove(name);
 }
 
-/** Lists whose group gap was already read; reading it forces style, so once per list. */
+/** toggle(name, false) rewrites the attribute like remove() does; only touch a class that changes. */
+function setClass(el: Element, name: string, on: boolean): void {
+  if (el.classList.contains(name) !== on) el.classList.toggle(name, on);
+}
+
+/** Lists whose group gap was already read (or is queued to be). */
 const measured = new WeakSet<Element>();
+
+/**
+ * Reading the gap forces style; inside the paint frame, right after a big load invalidated the
+ * whole chat, that was a full forced recalc. A task after the frame finds style already clean.
+ */
+function measureGap(list: Element): void {
+  if (measured.has(list)) return;
+  measured.add(list);
+  const epoch = loggerEpoch;
+  window.setTimeout(() => {
+    if (epoch !== loggerEpoch || !list.isConnected || !(list instanceof HTMLElement)) return;
+    // Discord's gap before a new author group, read from an untouched head row so it follows compact/cozy and theme spacing.
+    let body: HTMLElement | undefined;
+    for (const row of list.querySelectorAll<HTMLElement>('li[id^="chat-messages-"]')) {
+      if (isHead(row) && !row.classList.contains("dion-ml-deleted")) { body = messageBody(row); break; }
+    }
+    if (!body) { measured.delete(list); return; }
+    const gap = getComputedStyle(body).marginTop;
+    if (gap && gap !== "0px") list.style.setProperty("--dion-ml-group", gap);
+  }, 0);
+}
 
 function groupDeleted(list: Element | null | undefined): void {
   if (!list) return;
   // Nothing deleted and nothing left over from an earlier grouping: no work, and no style reads.
   if (!list.querySelector("li.dion-ml-deleted, li.dion-ml-merged, li.dion-ml-keephead, li.dion-ml-gap")) return;
   const rows = [...list.querySelectorAll<HTMLElement>('li[id^="chat-messages-"]')];
-  if (!measured.has(list)) {
-    // Discord's gap before a new author group, read from an untouched head row so it follows compact/cozy and theme spacing.
-    const plain = rows.find((row) => isHead(row) && !row.classList.contains("dion-ml-deleted"));
-    const body = plain && messageBody(plain);
-    const gap = body ? getComputedStyle(body).marginTop : "";
-    if (body) measured.add(list);
-    if (gap && gap !== "0px" && (list as HTMLElement).style) (list as HTMLElement).style.setProperty("--dion-ml-group", gap);
-  }
+  measureGap(list);
   for (let i = 0; i < rows.length; i++) {
     const lead = rows[i];
     if (!lead) continue;
@@ -564,13 +596,13 @@ function groupDeleted(list: Element | null | undefined): void {
       end++;
       next.classList.toggle("dion-ml-merged", true);
       drop(next, "dion-ml-keephead");
-      next.classList.toggle("dion-ml-open", lead.classList.contains("dion-ml-open"));
+      setClass(next, "dion-ml-open", lead.classList.contains("dion-ml-open"));
     }
     const after = rows[end + 1];
     const keep = isHead(lead) && !!after && !isHead(after);
-    lead.classList.toggle("dion-ml-keephead", keep);
+    setClass(lead, "dion-ml-keephead", keep);
     // A note that belongs to neither neighbour sits midway between them: same gap above as the next group has.
-    lead.classList.toggle("dion-ml-gap", !keep && !!after && isHead(after));
+    setClass(lead, "dion-ml-gap", !keep && !!after && isHead(after));
     const title = lead.querySelector(":scope > .dion-ml-note > b");
     const label = deletedLabel(first?.logged, end - i + 1);
     if (title && title.textContent !== label) title.textContent = label;
@@ -584,8 +616,8 @@ function paintItem(el: HTMLElement): void {
   const logged = found_.logged;
   const deleted = !!logged?.deleted;
   const edited = !!logged?.edits?.length;
-  el.classList.toggle("dion-ml-deleted", deleted);
-  el.classList.toggle("dion-ml-edited", edited && !deleted);
+  setClass(el, "dion-ml-deleted", deleted);
+  setClass(el, "dion-ml-edited", edited && !deleted);
   const found = el.querySelector(":scope > .dion-ml-note");
   el.querySelector(":scope > .dion-ml-history")?.remove();
   if (!deleted && !edited) {
@@ -607,7 +639,7 @@ function paintItem(el: HTMLElement): void {
   }
   note.dataset.mid = key;
   const open = openRows.has(key);
-  el.classList.toggle("dion-ml-open", open);
+  setClass(el, "dion-ml-open", open);
   note.setAttribute("aria-expanded", String(open));
   // A deleted note replaces its message, so it leads the row; an edit note sits under the live message.
   const body = messageBody(el);
@@ -721,13 +753,14 @@ function syncUltimate(on:boolean):void {
   paintUltimate(status.connected?i18nText("ui.shared_monitoring_value_serversvalue", {v0: status.guilds, v1: status.pending?" · preparing":""}):i18nText("ui.waiting_for_discord_to_reconnect"));
 }
 
-function snapshotChannel(channelId: string): void {
-  const list = messages()?.getMessages?.(channelId)?._array;
-  if (!Array.isArray(list)) return;
-  for (const item of list) {
-    const message = item as DiscordMessage;
-    if (!message?.id || !isStoreMessage(message) || ignored(message)) continue;
-    if (!inScope(channelId)) continue;
+/** Only the messages this load brought: rescanning the whole cache on every page made long scrolls quadratic. */
+function snapshotLoaded(channelId: string, loaded: unknown): void {
+  if (!Array.isArray(loaded) || !loaded.length || !inScope(channelId)) return;
+  const cache = messages()?.getMessages?.(channelId);
+  for (const raw of loaded) {
+    const id = asId((raw as { id?: unknown } | null)?.id);
+    const message = id ? cache?.get?.(id) : undefined;
+    if (!message || !isStoreMessage(message) || ignored(message)) continue;
     rememberSeen(message);
   }
 }
@@ -942,21 +975,32 @@ export const MessageLoggerPlugin = definePlugin({
 
     const dirty = new Set<HTMLElement>();
     let paintFrame = 0;
+    // Regrouping walks every row; a hover bar or embed changing inside a plain row cannot change the grouping.
+    let regroup = false;
     const flushPaint = () => {
       paintFrame = 0;
       if(instance!==loggerEpoch){dirty.clear();return;}
-      for (const item of dirty) paintItem(item);
+      for (const item of dirty) {
+        paintItem(item);
+        if (item.classList.contains("dion-ml-deleted") || item.classList.contains("dion-ml-merged")) regroup = true;
+      }
       dirty.clear();
-      groupDeleted(list);
+      if (regroup) groupDeleted(list);
+      regroup = false;
     };
     const mark = (node: EventTarget | null) => {
       if(instance!==loggerEpoch)return;
       if (!(node instanceof HTMLElement)) return;
-      const row = node.id.startsWith("chat-messages-")
-        ? node
-        : node.closest?.('li[id^="chat-messages-"]');
-      if (!(row instanceof HTMLElement)) return;
-      dirty.add(row);
+      const own = node.id.startsWith("chat-messages-");
+      const row = own ? node : node.closest?.('li[id^="chat-messages-"]');
+      if (!(row instanceof HTMLElement)) {
+        // Rows added to or removed from the list itself.
+        if (node === list || list?.contains(node)) regroup = true;
+        else return;
+      } else {
+        if (own) regroup = true;
+        dirty.add(row);
+      }
       if (!paintFrame) paintFrame = requestAnimationFrame(flushPaint);
     };
 
@@ -1175,7 +1219,7 @@ export const MessageLoggerPlugin = definePlugin({
           const result = original.call(flux, action);
           const channelId = channelFrom(action);
           if (channelId) {
-            snapshotChannel(channelId);
+            snapshotLoaded(channelId, (action as { messages?: unknown }).messages);
             applying = true;
             try {
               restore(store, channelId);
