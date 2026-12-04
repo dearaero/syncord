@@ -3,6 +3,7 @@ import {getFiber,type Fiber} from '../userNames';
 import {mountNativeTooltip} from '../nativeTooltip';
 import {ecosystemArt,ecosystemArtUrl} from './art';
 import {ecoAccount,type EcoBadge} from '../../../shared/ecosystem';
+import {afterFrame} from '../../core/performance/decorations';
 
 const PROFILE='.user-profile-popout,.user-profile-modal,.user-profile-sidebar,[class*="userPopoutOuter_"],[class*="userProfileOuter_"],[class*="userProfileModalOuter_"],[class*="profilePanel_"]';
 const BADGES='[class*="profileBadges_"],[class*="badgeList_"],[class*="badgesContainer_"]';
@@ -75,7 +76,7 @@ function nativeRow(img:Element):HTMLElement|undefined{
  * remain untouched; only our own host is replaced/removed. No idle polling. */
 export function watchProfileBadgeRows(read:(id:string)=>EcoBadge[],enabled:()=>boolean,onMounted:()=>void=()=>{}):{refresh:()=>void;stop:()=>void}{
  const entries=new Map<HTMLElement,Entry>(),pending=new Set<Document|Element>();
- let stopped=false,frame=0,reported=false;
+ let stopped=false,frame:(()=>void)|undefined,reported=false;
  // A single native commit can insert a profile, its row and every badge image.
  // Keep only outermost roots so discover() never walks those subtrees again.
  const queueRoot=(root:Document|Element):void=>{
@@ -135,12 +136,13 @@ export function watchProfileBadgeRows(read:(id:string)=>EcoBadge[],enabled:()=>b
   entry.host=host;entry.signature=signature;if(!reported){reported=true;onMounted();}
  };
  const run=():void=>{
-  frame=0;if(stopped)return;
+  frame=undefined;if(stopped)return;
   for(const [anchor,entry]of entries)if(!anchor.isConnected){clear(entry);entries.delete(anchor);}
   for(const root of pending)if(!(root instanceof Element)||root.isConnected)discover(root);pending.clear();
   for(const entry of entries.values())draw(entry);
  };
- const schedule=():void=>{if(!stopped&&!frame)frame=requestAnimationFrame(run);};
+ // After the frame: draw() reads badge rects, and a profile's activity timer mutates it every second.
+ const schedule=():void=>{if(!stopped&&!frame)frame=afterFrame(run);};
  const owned=(node:Node):boolean=>!!(node instanceof Element?node:node.parentElement)?.closest(OWN+',#Syncord-tooltip');
  const observer=new BodyMutationObserver(records=>{
   let changed=false;
@@ -160,5 +162,5 @@ export function watchProfileBadgeRows(read:(id:string)=>EcoBadge[],enabled:()=>b
  });
  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['src'],characterData:true});
  queueRoot(document);schedule();
- return{refresh:schedule,stop:()=>{if(stopped)return;stopped=true;observer.disconnect();if(frame)cancelAnimationFrame(frame);frame=0;pending.clear();for(const entry of entries.values())clear(entry);entries.clear();}};
+ return{refresh:schedule,stop:()=>{if(stopped)return;stopped=true;observer.disconnect();frame?.();frame=undefined;pending.clear();for(const entry of entries.values())clear(entry);entries.clear();}};
 }

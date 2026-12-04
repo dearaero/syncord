@@ -9,7 +9,7 @@ import {
   clearBadgeCache,
   unlockUserDecorations,
 } from "./badges";
-import { scan, uninstallDecorations } from "./inject";
+import { scanPlan, uninstallDecorations } from "./inject";
 import {sharedDispatcher} from "../../api/discordEvents";
 import {acquireUserProfiles} from "../../api/discordEvents/profiles";
 function asRecord(value:unknown):Record<string,unknown>|undefined {return value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:undefined;}
@@ -67,14 +67,22 @@ export const ShowBadgesPlugin = definePlugin({
       if(stopped)return;
       try {
         if(resetPending){resetPending=false;uninstallDecorations();clearBadgeCache();}
-        const targets=scan(document,size(),cfg.store.memberList===true,ctx.ecosystemBadges?.art);
-        renderedUsers.clear();
-        for(const node of document.querySelectorAll<HTMLElement>('[data-dion-badge-user]')){
-          const id=node.dataset.dionBadgeUser;if(id)renderedUsers.add(id);
-        }
-        profiles?.update(targets);
-        official.update(targets.map(t=>t.userId));
+        const plan=scanPlan(document,size(),cfg.store.memberList===true,ctx.ecosystemBadges?.art);
+        // Writes wait until every decorator has read, or the next one's rect reads force a layout.
+        return ()=>{
+          if(stopped)return;
+          try {
+            plan.apply();
+            renderedUsers.clear();
+            for(const node of document.querySelectorAll<HTMLElement>('[data-dion-badge-user]')){
+              const id=node.dataset.dionBadgeUser;if(id)renderedUsers.add(id);
+            }
+            profiles?.update(plan.targets);
+            official.update(plan.targets.map(t=>t.userId));
+          }catch(error){ctx.log.error("Badge scan failed",error);}
+        };
       }catch(error){ctx.log.error("Badge scan failed",error);}
+      return undefined;
     });
     const schedule=deferred.schedule;
     const official=watchOfficialBadges(ctx.ecosystemBadges?.lookup,ids=>{for(const id of ids)unlockUserDecorations(id);schedule();});

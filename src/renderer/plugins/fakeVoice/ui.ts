@@ -1,4 +1,5 @@
 import {BodyMutationObserver} from "../../ui/bodyObserver";
+import {afterFrame} from "../../core/performance/decorations";
 import { onLocaleChange, t as i18nText } from "../../i18n";
 import type { PluginContext } from "../../api/plugin";
 import {
@@ -519,7 +520,7 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
   let slot: HTMLDivElement | undefined;
   let accountPanel: HTMLElement | undefined;
   let accountSettings: HTMLElement | undefined;
-  let raf = 0;
+  let raf: (() => void) | undefined;
   let warnedMenu = false;
   let logged = false;
   let painted = "";
@@ -843,8 +844,9 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
 
   const schedule = () => {
     if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
+    // After the frame: place() reads the panel's rects, and in voice the panel changes every few frames.
+    raf = afterFrame(() => {
+      raf = undefined;
       if (!host?.isConnected) tryMount();
       else place();
     });
@@ -894,7 +896,7 @@ export function installFakeVoiceUi(ctx: PluginContext, ui: FakeVoiceUi): () => v
     accountPanel = accountSettings = undefined;
     window.removeEventListener("resize", onMove);
     window.removeEventListener("scroll", onScroll, true);
-    if (raf) cancelAnimationFrame(raf);
+    raf?.();
     window.clearTimeout(slowTimer);
     window.clearInterval(bootTries);
     window.clearTimeout(bootStop);

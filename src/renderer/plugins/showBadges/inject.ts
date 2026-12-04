@@ -142,6 +142,10 @@ function profileTarget(el:Element):ProfileTarget|undefined {
   return {userId:user.id,channelId:raw,...(guildId?{guildId}:{})};
 }
 export function scan(root: ParentNode, size: number, members=false,resolve?:BadgeImageResolver):ProfileTarget[] {
+  const plan=scanPlan(root,size,members,resolve);plan.apply();return plan.targets;
+}
+/** The reads of a scan, with its DOM writes held back in `apply`, so several decorators can all read before any writes. */
+export function scanPlan(root: ParentNode, size: number, members=false,resolve?:BadgeImageResolver):{targets:ProfileTarget[];apply:()=>void} {
   const targets=new Map<string,ProfileTarget>();
   const names=usernameCandidates(root);
   const memberEntries=members?memberRows(root).flatMap(row=>{
@@ -164,12 +168,13 @@ export function scan(root: ParentNode, size: number, members=false,resolve?:Badg
       if(context.target&&targets.size<100&&rect.width>0&&rect.bottom>0&&rect.top<innerHeight)targets.set(`${context.user.id}:${context.guildId??''}`,context.target);
     }
   }
-  for(const node of names)decorateUsername(node,size);
-  if(members){
-    for(const {node,row,context} of memberEntries)decorateMember(node,row,context.user,context.guildId,size);
-  }else uninstallMemberDecorations();
-  hydrateBadgeImages(root,resolve);
-  return [...targets.values()];
+  return {targets:[...targets.values()],apply:()=>{
+    for(const node of names)decorateUsername(node,size);
+    if(members){
+      for(const {node,row,context} of memberEntries)decorateMember(node,row,context.user,context.guildId,size);
+    }else uninstallMemberDecorations();
+    hydrateBadgeImages(root,resolve);
+  }};
 }
 
 const MEMBER_ROOT='[data-list-id^="members"],[class*="membersWrap_"],[class*="members_"]';

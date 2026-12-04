@@ -56,3 +56,23 @@ test('native springs use their finish contract on the next advance; loop schedul
  class Frozen extends SpringFixture{get idle(){return super.idle;}advance(){super.advance();}}
  Object.freeze(Frozen.prototype);assert.equal(api.accelerateSpring(Frozen),undefined);
 });
+test('afterFrame runs once in a task after the frame callback and cancels in either phase',()=>{
+ const c=clock();const order=[];
+ globalThis.requestAnimationFrame=fn=>window.setTimeout(()=>{order.push('frame');fn();},16);
+ api.afterFrame(()=>order.push('work'));c.advance(15);assert.deepEqual(order,[]);
+ c.advance(1);assert.deepEqual(order,['frame','work']);assert.equal(c.pending(),0);
+ const early=api.afterFrame(()=>order.push('early'));early();c.advance(50);
+ assert.equal(c.pending(),0);assert(!order.includes('early'));
+ // Cancelled after the frame fired but before its task ran.
+ let late;globalThis.requestAnimationFrame=fn=>window.setTimeout(()=>{fn();late();},16);
+ late=api.afterFrame(()=>order.push('late'));c.advance(50);assert(!order.includes('late'));assert.equal(c.pending(),0);
+});
+test('decorators due together all read before any of them writes',()=>{
+ const c=clock();globalThis.requestAnimationFrame=fn=>window.setTimeout(fn,16);api.setPerformanceMode(false,false);
+ const log=[];const make=name=>api.decorationScheduler(()=>{log.push(name+':read');return ()=>log.push(name+':write');});
+ const badges=make('badges'),platforms=make('platforms'),plain=api.decorationScheduler(()=>{log.push('plain');});
+ badges.schedule();platforms.schedule();plain.schedule();c.advance(16);
+ assert.deepEqual(log,['badges:read','platforms:read','plain','badges:write','platforms:write']);
+ log.length=0;badges.schedule();platforms.schedule();badges.cancel();c.advance(16);assert.deepEqual(log,['platforms:read','platforms:write']);
+ badges.dispose();platforms.dispose();plain.dispose();assert.equal(c.pending(),0);assert.equal(c.listeners(),0);
+});

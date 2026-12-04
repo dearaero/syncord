@@ -39,11 +39,18 @@ export const PlatformIndicatorsPlugin=definePlugin({
     const deferred=decorationScheduler(()=>{
       if(stopped||suspended)return;
       if(!flux)bind();
-      try {
-        if(rescan)renderer.targets(platformAnchors(document,cfg.snapshot()));
-        renderer.refresh(store(),cfg.get('activityPlatforms')===true,rescan?undefined:changed);
-      }catch(error){ctx.log.warn('Platform indicator render unavailable',error);}
-      rescan=false;changed.clear();
+      let anchors:ReturnType<typeof platformAnchors>|undefined;
+      try{if(rescan)anchors=platformAnchors(document,cfg.snapshot());}
+      catch(error){ctx.log.warn('Platform indicator render unavailable',error);}
+      // Rendering waits for the shared write phase, after every decorator has read.
+      return ()=>{
+        if(stopped||suspended)return;
+        try {
+          if(anchors)renderer.targets(anchors);
+          renderer.refresh(store(),cfg.get('activityPlatforms')===true,rescan?undefined:changed);
+        }catch(error){ctx.log.warn('Platform indicator render unavailable',error);}
+        rescan=false;changed.clear();
+      };
     });
     const schedule=(scan=true):void=>{if(stopped||suspended)return;rescan ||= scan;deferred.schedule();};
     const presence=(action:Action):void=>{
