@@ -6,7 +6,8 @@ import { CHECK, CLOSE, el, MODAL_CSS, SEARCH, svgIcon } from "../bulkSend/modal"
 import { mountCanvasDialog } from "../multiChatCanvas/dialog";
 import { avatarUrl, getUser } from "../multiChatCanvas/discord";
 import { findActions, relationshipType, store } from "../relationshipNotifier/discord";
-import { REMOVE_GAP_MS, toRemove, visible, type Friend } from "./plan";
+import { abortableSleep } from "../messageCleaner/engine";
+import { removeAll, toRemove, visible, type Friend, type Progress } from "./plan";
 
 const BUTTON_ID = "Syncord-friend-cleaner-button";
 const SHOWN = 100;
@@ -40,10 +41,7 @@ function friends(): Friend[] {
   });
 }
 
-/**
- * Discord's own unfriend action. Its promise is the HTTP request; the store
- * catches up from the gateway, so the store is the final word on success.
- */
+/** Discord's own unfriend action. A rejection carries Discord's HTTP error, 429 included. */
 async function removeFriend(id: string): Promise<void> {
   const module = findActions("removeRelationship", "addRelationship");
   const remove = module?.removeRelationship;
@@ -55,8 +53,12 @@ async function removeFriend(id: string): Promise<void> {
       new Promise((_, reject) => { timer = window.setTimeout(() => reject(new Error("Discord did not answer in time")), REMOVE_TIMEOUT_MS); }),
     ]);
   } finally { window.clearTimeout(timer); }
-  for (let i = 0; i < 10 && relationshipType(id) === FRIEND; i++) await new Promise((r) => setTimeout(r, 300));
-  if (relationshipType(id) === FRIEND) throw new Error("still a friend");
+}
+
+function progressText(p: Progress): string {
+  if (p.waitMs > 0) return t("friendCleaner.waiting", { seconds: Math.ceil(p.waitMs / 1000) });
+  const text = t("friendCleaner.removing", { done: Math.min(p.done + 1, p.total), total: p.total });
+  return p.failed ? `${text} · ${t("friendCleaner.failed_count", { count: p.failed })}` : text;
 }
 
 /** The tab bar of the Friends page (Online, All, Pending…), only on the home route. */
@@ -80,13 +82,35 @@ export const FriendCleanerPlugin = definePlugin({
     ctx.css.inject(CSS);
     let closeDialog: (() => void) | undefined;
     let stopped = false;
+    // The removal outlives its dialog: closing the window only hides the progress.
+    let job: { progress: Progress; abort: AbortController; listeners: Set<(p: Progress) => void> } | undefined;
+
+    const startJob = (ids: string[]): void => {
+      const current = { progress: { done: 0, total: ids.length, ok: 0, failed: 0, waitMs: 0, stopped: false }, abort: new AbortController(), listeners: new Set<(p: Progress) => void>() };
+      job = current;
+      const port = {
+        remove: removeFriend,
+        isFriend: (id: string) => relationshipType(id) === FRIEND,
+        sleep: abortableSleep,
+      };
+      void removeAll(ids, port, current.abort.signal, (p) => {
+        current.progress = p;
+        for (const listener of current.listeners) listener(p);
+      }).then((p) => {
+        if (stopped) return;
+        job = undefined;
+        if (p.stopped) showToast(t("friendCleaner.stopped", { count: p.ok }), { type: ToastType.MESSAGE });
+        else if (p.failed) showToast(t("friendCleaner.partial", { ok: p.ok, failed: p.failed }), { type: ToastType.FAILURE });
+        else showToast(t("friendCleaner.done", { count: p.ok }), { type: ToastType.SUCCESS });
+        closeDialog?.();
+      }, (err) => { job = undefined; ctx.log.warn("friend removal failed", err); });
+    };
 
     const openDialog = (): void => {
       if (closeDialog) return;
       const all = friends();
       const keep = new Set<string>();
-      let busy = false;
-      let cancelled = false;
+      let unsubscribe = (): void => {};
 
       const title = el("h2", { id: "sy-fc-title", textContent: t("friendCleaner.title") });
       const search = el("input", { type: "text", placeholder: t("friendCleaner.search") });
@@ -163,43 +187,34 @@ export const FriendCleanerPlugin = definePlugin({
         next.textContent = t("friendCleaner.remove", { count: remove });
         next.disabled = false;
         onBack = pick;
-        onNext = () => { void run(); };
+        onNext = () => { startJob(toRemove(all, keep)); progress(); };
         next.focus();
       };
 
-      // Step 3: one at a time, with a stop button.
-      const run = async (): Promise<void> => {
-        const ids = toRemove(all, keep);
-        busy = true;
+      // Step 3: progress of the running job, which keeps going if this window closes.
+      const progress = (): void => {
+        const current = job;
+        if (!current) return;
+        title.textContent = t("friendCleaner.title");
+        body.replaceChildren(el("p", { className: "sy-fc-intro", textContent: t("friendCleaner.background") }));
         back.textContent = t("friendCleaner.stop");
-        next.disabled = true;
-        close.disabled = true;
-        onBack = () => { cancelled = true; back.disabled = true; };
-        let ok = 0;
-        const failed: string[] = [];
-        for (const [i, id] of ids.entries()) {
-          if (stopped || cancelled) break;
-          status.textContent = t("friendCleaner.removing", { done: i + 1, total: ids.length });
-          try { await removeFriend(id); ok++; } catch (err) { failed.push(id); ctx.log.warn(`removing friend ${id} failed`, err); }
-          if (i < ids.length - 1 && !cancelled) await new Promise((r) => setTimeout(r, REMOVE_GAP_MS));
-        }
-        if (stopped) return;
-        busy = false;
-        if (cancelled) showToast(t("friendCleaner.stopped", { count: ok }), { type: ToastType.MESSAGE });
-        else if (failed.length) showToast(t("friendCleaner.partial", { ok, failed: failed.length }), { type: ToastType.FAILURE });
-        else showToast(t("friendCleaner.done", { count: ok }), { type: ToastType.SUCCESS });
-        closeDialog?.();
+        back.disabled = current.abort.signal.aborted;
+        next.hidden = true;
+        onBack = () => { current.abort.abort(); back.disabled = true; };
+        const show = (p: Progress): void => { status.textContent = progressText(p); };
+        current.listeners.add(show);
+        unsubscribe = () => current.listeners.delete(show);
+        show(current.progress);
       };
 
       const finish = mountCanvasDialog(document.body, backdrop, () => closeDialog?.());
-      // Closing (Escape, or another Syncord dialog taking over) also stops a run after the current removal.
-      closeDialog = () => { cancelled = true; finish(); closeDialog = undefined; };
-      backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop && !busy) closeDialog?.(); });
-      close.addEventListener("click", () => { if (!busy) closeDialog?.(); });
+      closeDialog = () => { unsubscribe(); finish(); closeDialog = undefined; };
+      backdrop.addEventListener("mousedown", (e) => { if (e.target === backdrop) closeDialog?.(); });
+      close.addEventListener("click", () => closeDialog?.());
       back.addEventListener("click", () => onBack());
       next.addEventListener("click", () => { if (!next.disabled) onNext(); });
       search.addEventListener("input", renderList);
-      pick();
+      if (job) progress(); else pick();
     };
 
     let button: HTMLButtonElement | undefined;
@@ -223,6 +238,8 @@ export const FriendCleanerPlugin = definePlugin({
 
     ctx.disposable(() => {
       stopped = true;
+      job?.abort.abort();
+      job = undefined;
       observer.disconnect();
       if (frame) cancelAnimationFrame(frame);
       closeDialog?.();

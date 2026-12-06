@@ -75,7 +75,7 @@ export function recoveryWait(response:RestResponse,streak:number,now=Date.now())
   const source=hint>0?(reset>explicit?i18nText("ui.discord_exhausted_bucket_reset"):i18nText("ui.discord_retry_time")):zero?i18nText("ui.discord_zero_second_retry_grace"):"Missing retry time; recovery backoff";
   return{delay,source:repeated>Math.max(hint||fallback,0)?i18nText("ui.repeated_rate_limit_backoff"):source};
 }
-function normalize(error: unknown): RestResponse {
+export function normalize(error: unknown): RestResponse {
   const e = object(error); const nested = object(e.response);
   let body = e.body ?? nested.body;
   // Native HTTPResponseError also exposes retryAfter directly. Some transports
