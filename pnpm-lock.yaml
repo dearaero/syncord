@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       marked:
-        specifier: 18.1.0
-        version: 18.1.0
+        specifier: 18.4.0
+        version: 18.4.0
     devDependencies:
       '@huggingface/transformers':
         specifier: 4.3.2
@@ -774,8 +774,8 @@ packages:
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
-  marked@18.1.0:
-    resolution: {integrity: sha512-PamYXWWWg2nboG3oX5Ffzpy3EFZROqZJK9hSlMmUnekp7TxPs5DcT95vwd46m73/exfKCRVMtgXoPMI4FEJL6w==}
+  marked@18.4.0:
+    resolution: {integrity: sha512-evbvoaiBPFO2lk2kSkIbrwjPMuX/HjKyefPdZbtwccsJWY91xlLF/SzB5hRsAOwStztmKC09i+IGsUcTYMt//A==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -1280,7 +1280,7 @@ snapshots:
 
   long@5.3.2: {}
 
-  marked@18.1.0: {}
+  marked@18.4.0: {}
 
   matcher@4.0.0:
     dependencies:
